@@ -1,0 +1,280 @@
+import React, { useState, useCallback } from "react";
+import { Mic, MicOff, Square, Play, Pause } from "lucide-react";
+import { useVoiceRecording } from "@/hooks/useVoiceRecording";
+import { AudioChunk } from "@/types";
+import ClientOnly from "./ClientOnly";
+
+interface VoiceRecorderProps {
+  onTranscription?: (text: string) => void;
+  onAudioData?: (audioData: Float32Array) => void;
+  onError?: (error: Error) => void;
+  isProcessing?: boolean;
+  disabled?: boolean;
+  maxDuration?: number;
+  className?: string;
+}
+
+export default function VoiceRecorder({
+  onTranscription,
+  onAudioData,
+  onError,
+  isProcessing = false,
+  disabled = false,
+  maxDuration = 300000, // 5 minutes
+  className = "",
+}: VoiceRecorderProps) {
+  const [isRecordingComplete, setIsRecordingComplete] = useState(false);
+
+  const handleAudioChunk = useCallback((chunk: AudioChunk) => {
+    // Handle real-time audio chunks here if needed
+    // For example, you could send chunks to STT worker for real-time transcription
+    if (chunk.isLast) {
+      setIsRecordingComplete(true);
+    }
+  }, []);
+
+  const handleRecordingComplete = useCallback(
+    (audioData: Float32Array) => {
+      setIsRecordingComplete(true);
+      console.log("VoiceRecorder: Recording completed with audio data:", {
+        type: typeof audioData,
+        isFloat32Array: audioData instanceof Float32Array,
+        length: audioData ? audioData.length : 0,
+        firstFewSamples: audioData ? Array.from(audioData.slice(0, 10)) : [],
+        hasNonZeroData: audioData
+          ? Array.from(audioData).some((sample) => Math.abs(sample) > 0.001)
+          : false,
+      });
+      onAudioData?.(audioData);
+    },
+    [onAudioData]
+  );
+
+  const handleRecordingError = useCallback(
+    (error: Error) => {
+      setIsRecordingComplete(false);
+      onError?.(error);
+    },
+    [onError]
+  );
+
+  const {
+    recordingState,
+    isSupported,
+    error,
+    startRecording,
+    stopRecording,
+    pauseRecording,
+    resumeRecording,
+    formatDuration,
+  } = useVoiceRecording({
+    onAudioChunk: handleAudioChunk,
+    onRecordingComplete: handleRecordingComplete,
+    onError: handleRecordingError,
+    maxDuration,
+  });
+
+  const handleStartStop = useCallback(() => {
+    if (recordingState.isRecording) {
+      stopRecording();
+    } else {
+      setIsRecordingComplete(false);
+      startRecording();
+    }
+  }, [recordingState.isRecording, startRecording, stopRecording]);
+
+  const handlePauseResume = useCallback(() => {
+    if (recordingState.isPaused) {
+      resumeRecording();
+    } else {
+      pauseRecording();
+    }
+  }, [recordingState.isPaused, pauseRecording, resumeRecording]);
+
+  // Audio level visualization
+  const audioLevelPercentage = Math.round(recordingState.audioLevel * 100);
+  const audioLevelBars = Array.from({ length: 10 }, (_, i) => (
+    <div
+      key={i}
+      className={`w-1 sm:w-1.5 h-6 sm:h-8 mx-0.5 rounded transition-colors duration-100 ${
+        i < audioLevelPercentage / 10
+          ? recordingState.isRecording
+            ? "bg-red-500"
+            : "bg-gray-400"
+          : "bg-dark-700"
+      }`}
+    />
+  ));
+
+  if (!isSupported) {
+    return (
+      <div className={`card ${className}`}>
+        <div className="text-center py-6 sm:py-8">
+          <ClientOnly
+            fallback={<div className="w-8 h-8 sm:w-12 sm:h-12 mx-auto mb-4" />}
+          >
+            <MicOff className="w-8 h-8 sm:w-12 sm:h-12 mx-auto text-gray-400 mb-4" />
+          </ClientOnly>
+          <h3 className="text-base sm:text-lg font-medium text-white mb-2">
+            Voice Recording Not Supported
+          </h3>
+          <p className="text-sm sm:text-base text-gray-400">
+            Your browser doesn't support voice recording. Please use a modern
+            browser like Chrome, Firefox, or Safari.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className={`card ${className}`}>
+      {/* Header */}
+      <div className="flex items-center justify-between mb-4 sm:mb-6">
+        <h2 className="text-lg sm:text-xl font-semibold text-white">
+          Voice Recorder
+        </h2>
+        {recordingState.isRecording && (
+          <div className="flex items-center space-x-2 text-red-400">
+            <div className="recording-indicator" />
+            <span className="text-xs sm:text-sm font-medium">Recording</span>
+          </div>
+        )}
+      </div>
+
+      {/* Audio Level Visualization */}
+      <div className="flex items-center justify-center mb-4 sm:mb-6 h-8 sm:h-12">
+        <div className="flex items-end space-x-0.5 sm:space-x-1">
+          {audioLevelBars}
+        </div>
+      </div>
+
+      {/* Duration Display */}
+      <div className="text-center mb-4 sm:mb-6">
+        <div className="text-xl sm:text-2xl font-mono text-white">
+          {formatDuration(recordingState.duration)}
+        </div>
+        <div className="text-xs sm:text-sm text-gray-400 mt-1">
+          {recordingState.isRecording
+            ? recordingState.isPaused
+              ? "Paused"
+              : "Recording..."
+            : isRecordingComplete
+            ? "Recording complete"
+            : "Ready to record"}
+        </div>
+      </div>
+
+      {/* Controls */}
+      <div className="flex items-center justify-center space-x-3 sm:space-x-4">
+        {/* Pause/Resume Button */}
+        {recordingState.isRecording && (
+          <button
+            onClick={handlePauseResume}
+            disabled={disabled || isProcessing}
+            className="btn-secondary min-h-[44px] min-w-[44px] p-2 sm:p-3"
+            title={recordingState.isPaused ? "Resume" : "Pause"}
+          >
+            <ClientOnly fallback={<div className="w-4 h-4" />}>
+              {recordingState.isPaused ? (
+                <Play className="w-4 h-4 sm:w-5 sm:h-5" />
+              ) : (
+                <Pause className="w-4 h-4 sm:w-5 sm:h-5" />
+              )}
+            </ClientOnly>
+          </button>
+        )}
+
+        {/* Main Record/Stop Button */}
+        <button
+          onClick={handleStartStop}
+          disabled={disabled || isProcessing}
+          className={`relative min-h-[44px] min-w-[44px] p-3 sm:p-4 rounded-full transition-all duration-200 ${
+            recordingState.isRecording
+              ? "bg-red-500 hover:bg-red-600 text-white"
+              : "bg-neon-blue hover:bg-neon-blue/80 text-white"
+          } ${
+            disabled || isProcessing
+              ? "opacity-50 cursor-not-allowed"
+              : "shadow-lg hover:shadow-xl"
+          }`}
+          title={
+            recordingState.isRecording ? "Stop Recording" : "Start Recording"
+          }
+        >
+          <ClientOnly fallback={<div className="w-5 h-5 sm:w-6 sm:h-6" />}>
+            {recordingState.isRecording ? (
+              <Square className="w-5 h-5 sm:w-6 sm:h-6" />
+            ) : (
+              <Mic className="w-5 h-5 sm:w-6 sm:h-6" />
+            )}
+          </ClientOnly>
+          {recordingState.isRecording && (
+            <div className="absolute inset-0 rounded-full bg-red-500 animate-ping opacity-25" />
+          )}
+        </button>
+      </div>
+
+      {/* Status Messages */}
+      {error && (
+        <div className="mt-3 sm:mt-4 p-3 bg-red-900/20 border border-red-500/30 rounded-lg">
+          <div className="flex items-center space-x-2">
+            <ClientOnly fallback={<div className="w-4 h-4" />}>
+              <MicOff className="w-4 h-4 text-red-400" />
+            </ClientOnly>
+            <span className="text-xs sm:text-sm text-red-300">{error}</span>
+          </div>
+        </div>
+      )}
+
+      {isProcessing && (
+        <div className="mt-3 sm:mt-4 p-3 bg-neon-blue/10 border border-neon-blue/30 rounded-lg">
+          <div className="flex items-center space-x-2">
+            <div className="animate-spin rounded-full h-4 w-4 border-2 border-neon-blue border-t-transparent" />
+            <span className="text-xs sm:text-sm text-neon-blue">
+              Processing audio...
+            </span>
+          </div>
+        </div>
+      )}
+
+      {/* Progress Bar for Max Duration */}
+      {recordingState.isRecording && maxDuration && (
+        <div className="mt-3 sm:mt-4">
+          <div className="flex justify-between text-xs text-gray-400 mb-1">
+            <span>Duration</span>
+            <span>
+              {Math.round((recordingState.duration / maxDuration) * 100)}%
+            </span>
+          </div>
+          <div className="w-full bg-dark-700 rounded-full h-2">
+            <div
+              className={`h-2 rounded-full transition-all duration-300 ${
+                recordingState.duration / maxDuration > 0.9
+                  ? "bg-red-500"
+                  : recordingState.duration / maxDuration > 0.7
+                  ? "bg-neon-yellow"
+                  : "bg-neon-green"
+              }`}
+              style={{
+                width: `${Math.min(
+                  (recordingState.duration / maxDuration) * 100,
+                  100
+                )}%`,
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Help Text */}
+      {!recordingState.isRecording && !isRecordingComplete && (
+        <div className="mt-3 sm:mt-4 text-center">
+          <p className="text-xs sm:text-sm text-gray-400">
+            Click the microphone to start recording your voice
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}

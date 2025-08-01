@@ -1,0 +1,11 @@
+# ESLint ignore patterns
+node_modules/
+.next/
+out/
+build/
+
+# Worker files (JavaScript, not TypeScript)
+public/workers/
+
+# Generated files
+*.min.js
