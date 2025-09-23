@@ -1,7 +1,18 @@
-import React, { useState, useCallback } from "react";
-import { Mic, MicOff, Square, Play, Pause } from "lucide-react";
+import React, { useState, useCallback, useRef, useEffect } from "react";
+import {
+  Mic,
+  MicOff,
+  Square,
+  Play,
+  Pause,
+  Settings,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { useVoiceRecording } from "@/hooks/useVoiceRecording";
+import { useUserPreferences } from "@/hooks/useUserPreferences";
 import { AudioChunk } from "@/types";
+import { audioFeedback } from "@/utils/audioFeedback";
 import ClientOnly from "./ClientOnly";
 
 interface VoiceRecorderProps {
@@ -24,6 +35,12 @@ export default function VoiceRecorder({
   className = "",
 }: VoiceRecorderProps) {
   const [isRecordingComplete, setIsRecordingComplete] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [hasShownTip, setHasShownTip] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
+  const recordingStartedRef = useRef(false);
+
+  const { preferences, updatePreference } = useUserPreferences();
 
   const handleAudioChunk = useCallback((chunk: AudioChunk) => {
     // Handle real-time audio chunks here if needed
@@ -34,8 +51,15 @@ export default function VoiceRecorder({
   }, []);
 
   const handleRecordingComplete = useCallback(
-    (audioData: Float32Array) => {
+    async (audioData: Float32Array) => {
       setIsRecordingComplete(true);
+      recordingStartedRef.current = false;
+
+      // Play success sound
+      if (preferences.audioFeedbackEnabled) {
+        await audioFeedback.playRecordingStop();
+      }
+
       console.log("VoiceRecorder: Recording completed with audio data:", {
         type: typeof audioData,
         isFloat32Array: audioData instanceof Float32Array,
@@ -45,17 +69,49 @@ export default function VoiceRecorder({
           ? Array.from(audioData).some((sample) => Math.abs(sample) > 0.001)
           : false,
       });
+
+      // Smart retry logic for empty audio
+      if (
+        !audioData ||
+        audioData.length === 0 ||
+        !Array.from(audioData).some((sample) => Math.abs(sample) > 0.001)
+      ) {
+        if (retryCount < 2 && preferences.smartRetry) {
+          setRetryCount((prev) => prev + 1);
+          if (preferences.audioFeedbackEnabled) {
+            await audioFeedback.playError();
+          }
+          // Show helpful tip
+          setHasShownTip(true);
+          setTimeout(() => setHasShownTip(false), 5000);
+          return;
+        }
+      }
+
+      setRetryCount(0);
       onAudioData?.(audioData);
     },
-    [onAudioData]
+    [
+      onAudioData,
+      preferences.audioFeedbackEnabled,
+      preferences.smartRetry,
+      retryCount,
+    ]
   );
 
   const handleRecordingError = useCallback(
-    (error: Error) => {
+    async (error: Error) => {
       setIsRecordingComplete(false);
+      recordingStartedRef.current = false;
+
+      // Play error sound
+      if (preferences.audioFeedbackEnabled) {
+        await audioFeedback.playError();
+      }
+
       onError?.(error);
     },
-    [onError]
+    [onError, preferences.audioFeedbackEnabled]
   );
 
   const {
@@ -74,14 +130,26 @@ export default function VoiceRecorder({
     maxDuration,
   });
 
-  const handleStartStop = useCallback(() => {
+  const handleStartStop = useCallback(async () => {
     if (recordingState.isRecording) {
       stopRecording();
     } else {
       setIsRecordingComplete(false);
+      recordingStartedRef.current = true;
+
+      // Play start sound
+      if (preferences.audioFeedbackEnabled) {
+        await audioFeedback.playRecordingStart();
+      }
+
       startRecording();
     }
-  }, [recordingState.isRecording, startRecording, stopRecording]);
+  }, [
+    recordingState.isRecording,
+    startRecording,
+    stopRecording,
+    preferences.audioFeedbackEnabled,
+  ]);
 
   const handlePauseResume = useCallback(() => {
     if (recordingState.isPaused) {

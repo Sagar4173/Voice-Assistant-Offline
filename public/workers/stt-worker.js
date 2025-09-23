@@ -3,6 +3,19 @@
 // Updated: 2025-08-01 - Improved error handling and fallback
 // Cache-busting: v2025-08-01-fix-timeout-v3
 
+// Suppress ONNX Runtime optimization warnings (they're normal but verbose)
+const originalConsoleWarn = console.warn;
+console.warn = function (...args) {
+  const message = args.join(" ");
+  if (
+    message.includes("CleanUnusedInitializersAndNodeArgs") ||
+    message.includes("Removing initializer")
+  ) {
+    return; // Suppress ONNX model optimization warnings
+  }
+  originalConsoleWarn.apply(console, args);
+};
+
 console.log(
   "STT Worker: Script starting to load... v2025-08-01-fix-timeout-v3"
 );

@@ -24,26 +24,33 @@ import {
   ArrowRight,
   Globe,
 } from "lucide-react";
-import VoiceRecorder from "@/components/VoiceRecorder";
-import RealTimeSpeechRecognition from "@/components/RealTimeSpeechRecognition";
+import SmartVoiceInput from "@/components/SmartVoiceInput";
 import PerformanceMetrics from "@/components/PerformanceMetrics";
 import OfflineIndicator from "@/components/OfflineIndicator";
 import ClientOnly from "@/components/ClientOnly";
 import SafeTime from "@/components/SafeTime";
 import HydrationSafe from "@/components/HydrationSafe";
+import EnhancedHeader from "@/components/EnhancedHeader";
+import EnhancedMessage from "@/components/EnhancedMessage";
+import EnhancedLoading from "@/components/EnhancedLoading";
 import { useWebWorkers } from "@/hooks/useWebWorkers";
 import { useOfflineStatus } from "@/hooks/useOfflineStatus";
+import { useUserPreferences } from "@/hooks/useUserPreferences";
 import {
   ConversationMessage,
   PerformanceMetrics as IPerformanceMetrics,
 } from "@/types";
 import { performanceTracker } from "@/utils/performanceTracker";
 import { playAudio } from "@/utils/audioUtils";
+import { audioFeedback } from "@/utils/audioFeedback";
+import { smartErrorRecovery } from "@/utils/smartErrorRecovery";
 import {
   queueChatRequest,
   processOfflineQueue,
   getQueueStatus,
 } from "@/utils/offlineQueue";
+import AccessibilityEnhancement from "@/components/AccessibilityEnhancement";
+import SettingsPanel from "@/components/SettingsPanel";
 
 export default function Home() {
   const [messages, setMessages] = useState<ConversationMessage[]>([]);
@@ -54,10 +61,16 @@ export default function Home() {
   const [averageMetrics, setAverageMetrics] =
     useState<IPerformanceMetrics | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [useRealTimeRecognition, setUseRealTimeRecognition] = useState(true);
+
+  const [showSettings, setShowSettings] = useState(false);
+  const [showOnboarding, setShowOnboarding] = useState(false);
+  const [isFirstVisit, setIsFirstVisit] = useState(false);
 
   // Use a ref for message ID counter to avoid hydration issues
   const messageIdCounter = useRef(0);
+
+  // User preferences
+  const { preferences, updatePreference } = useUserPreferences();
 
   const {
     status: workerStatus,
@@ -88,11 +101,11 @@ export default function Home() {
     []
   );
 
-  // Handle real-time speech recognition
-  const handleRealTimeTranscription = useCallback(
+  // Handle speech transcript processing
+  const handleTranscript = useCallback(
     async (transcript: string) => {
       if (!transcript || !transcript.trim()) {
-        console.warn("handleRealTimeTranscription: Empty transcript received");
+        console.warn("handleTranscript: Empty transcript received");
         return;
       }
 
@@ -211,7 +224,7 @@ export default function Home() {
           setError(`Speech synthesis failed: ${ttsError}`);
         }
       } catch (error) {
-        console.error("handleRealTimeTranscription Error:", error);
+        console.error("handleTranscript Error:", error);
         setError(error instanceof Error ? error.message : String(error));
 
         // Add error message to conversation
@@ -553,70 +566,7 @@ export default function Home() {
           </div>
 
           {/* Enhanced Header */}
-          <header className="bg-dark-900/80 backdrop-blur-xl border-b border-neon-blue/20 sticky top-0 z-40">
-            <div className="absolute inset-0 bg-gradient-to-r from-neon-blue/5 via-transparent to-neon-purple/5"></div>
-            <div className="container-responsive py-3 sm:py-4 relative z-10">
-              <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2 sm:space-x-4 min-w-0 flex-1">
-                  <div className="relative p-2 sm:p-3 bg-gradient-to-r from-neon-blue to-neon-purple rounded-xl shadow-lg animate-cyber-glow flex-shrink-0">
-                    <ClientOnly
-                      fallback={<div className="w-5 h-5 sm:w-7 sm:h-7" />}
-                    >
-                      <MessageSquare className="w-5 h-5 sm:w-7 sm:h-7 text-white" />
-                    </ClientOnly>
-                    <div className="absolute inset-0 bg-gradient-to-r from-neon-blue to-neon-purple rounded-xl blur opacity-50 -z-10"></div>
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <h1 className="text-lg sm:text-xl md:text-2xl font-bold text-gradient font-cyber truncate">
-                      Voice Assistant
-                    </h1>
-                    <p className="text-xs sm:text-sm text-gray-400 font-medium hidden xs:block">
-                      <span className="text-neon-blue">AI-Powered</span> •
-                      <span className="text-neon-green ml-1">
-                        Offline Capable
-                      </span>{" "}
-                      •<span className="text-neon-purple ml-1">Real-Time</span>
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center space-x-2 sm:space-x-3 flex-shrink-0">
-                  <ClientOnly
-                    fallback={
-                      <div className="w-8 h-5 sm:w-10 sm:h-6 bg-dark-700 rounded-full animate-pulse"></div>
-                    }
-                  >
-                    <OfflineIndicator />
-                  </ClientOnly>
-                  <button
-                    onClick={restartWorkers}
-                    className="p-1.5 sm:p-2 text-gray-400 hover:text-neon-blue hover:bg-dark-800/50 rounded-lg transition-all duration-200 hover:shadow-neon touch-manipulation"
-                    title="Restart AI Workers"
-                  >
-                    <ClientOnly
-                      fallback={<div className="w-4 h-4 sm:w-5 sm:h-5" />}
-                    >
-                      <RefreshCw className="w-4 h-4 sm:w-5 sm:h-5" />
-                    </ClientOnly>
-                  </button>
-                  <button
-                    onClick={clearConversation}
-                    className="btn-secondary text-xs sm:text-sm px-2 py-1.5 sm:px-4 sm:py-2 hidden xs:block"
-                  >
-                    Clear Chat
-                  </button>
-                  {/* Mobile menu button for smaller screens */}
-                  <button
-                    onClick={clearConversation}
-                    className="btn-secondary p-1.5 xs:hidden"
-                    title="Clear Chat"
-                  >
-                    <RefreshCw className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            </div>
-          </header>
+          <EnhancedHeader className="sticky top-0 z-40" />
 
           <main className="container-responsive py-4 sm:py-6 lg:py-8 relative z-10">
             {/* Hero Section */}
@@ -664,19 +614,59 @@ export default function Home() {
             <ClientOnly fallback={null}>
               {(!areWorkersReady() || workerError) && (
                 <div className="mb-8 relative">
-                  <div className="absolute inset-0 bg-gradient-to-r from-neon-yellow/10 to-neon-orange/10 rounded-2xl blur"></div>
-                  <div className="relative p-6 bg-dark-800/60 backdrop-blur-xl border border-neon-yellow/30 rounded-2xl shadow-lg animate-slide-up">
+                  <div
+                    className={`absolute inset-0 rounded-2xl blur ${
+                      workerError
+                        ? "bg-gradient-to-r from-red-500/10 to-red-600/10"
+                        : areWorkersReady()
+                        ? "bg-gradient-to-r from-neon-green/10 to-green-400/10"
+                        : "bg-gradient-to-r from-neon-yellow/10 to-neon-orange/10"
+                    }`}
+                  ></div>
+                  <div
+                    className={`relative p-6 bg-dark-800/60 backdrop-blur-xl rounded-2xl shadow-lg animate-slide-up border ${
+                      workerError
+                        ? "border-red-500/30"
+                        : areWorkersReady()
+                        ? "border-neon-green/30"
+                        : "border-neon-yellow/30"
+                    }`}
+                  >
                     <div className="flex items-center justify-between">
                       <div className="flex items-center space-x-3">
-                        <div className="relative w-8 h-8 bg-gradient-to-r from-neon-yellow to-neon-orange rounded-full flex items-center justify-center">
-                          <div className="w-4 h-4 bg-white rounded-full animate-pulse" />
-                          <div className="absolute inset-0 bg-gradient-to-r from-neon-yellow to-neon-orange rounded-full animate-ping opacity-75"></div>
+                        <div
+                          className={`relative w-8 h-8 rounded-full flex items-center justify-center ${
+                            workerError
+                              ? "bg-gradient-to-r from-red-500 to-red-600"
+                              : areWorkersReady()
+                              ? "bg-gradient-to-r from-neon-green to-green-400"
+                              : "bg-gradient-to-r from-neon-yellow to-neon-orange"
+                          }`}
+                        >
+                          <div
+                            className={`w-4 h-4 bg-white rounded-full ${
+                              areWorkersReady() ? "" : "animate-pulse"
+                            }`}
+                          />
+                          {!areWorkersReady() && !workerError && (
+                            <div className="absolute inset-0 bg-gradient-to-r from-neon-yellow to-neon-orange rounded-full animate-ping opacity-75"></div>
+                          )}
                         </div>
                         <div>
-                          <h3 className="font-semibold text-neon-yellow">
+                          <h3
+                            className={`font-semibold ${
+                              workerError
+                                ? "text-red-400"
+                                : areWorkersReady()
+                                ? "text-neon-green"
+                                : "text-neon-yellow"
+                            }`}
+                          >
                             <ClientOnly fallback="Initializing AI Engine...">
                               {workerError
                                 ? "AI Engine Issue"
+                                : areWorkersReady()
+                                ? "AI Engine Ready"
                                 : "Initializing AI Engine..."}
                             </ClientOnly>
                           </h3>
@@ -684,6 +674,8 @@ export default function Home() {
                             <ClientOnly fallback="Loading speech processing capabilities...">
                               {workerError
                                 ? workerError
+                                : areWorkersReady()
+                                ? "All speech processing capabilities loaded successfully"
                                 : "Loading speech processing capabilities..."}
                             </ClientOnly>
                           </p>
@@ -725,105 +717,10 @@ export default function Home() {
               )}
             </ClientOnly>
 
-            <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 lg:gap-8">
+            <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-6 lg:gap-8">
               {/* Enhanced Main Chat Area */}
               <div className="xl:col-span-2 space-y-6 sm:space-y-8">
-                {/* Voice Input Method Toggle with Enhanced Design */}
-                <ClientOnly fallback={null}>
-                  <div className="card-gradient relative overflow-hidden">
-                    <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-neon-blue/10 to-neon-purple/10 rounded-full -translate-y-16 translate-x-16"></div>
-
-                    <div className="relative z-10">
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 sm:mb-6 gap-4">
-                        <div>
-                          <h3 className="text-lg sm:text-xl font-semibold text-white mb-2">
-                            Voice Input Method
-                          </h3>
-                          <p className="text-xs sm:text-sm text-gray-400">
-                            Choose your preferred voice interaction mode
-                          </p>
-                        </div>
-                        <button
-                          onClick={() =>
-                            setUseRealTimeRecognition(!useRealTimeRecognition)
-                          }
-                          className="group relative px-4 py-2 sm:px-6 sm:py-3 bg-gradient-to-r from-neon-blue to-neon-purple text-white rounded-xl font-medium transition-all duration-300 hover:scale-105 border border-neon-blue/30 overflow-hidden text-sm sm:text-base touch-manipulation flex-shrink-0"
-                        >
-                          <div className="absolute inset-0 bg-gradient-to-r from-neon-purple to-neon-blue opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
-                          <span className="relative flex items-center space-x-2">
-                            <span className="whitespace-nowrap">
-                              Switch to{" "}
-                              {useRealTimeRecognition
-                                ? "Recording"
-                                : "Real-time"}
-                            </span>
-                            <div className="w-4 h-4 sm:w-5 sm:h-5 bg-white/20 rounded-full flex items-center justify-center">
-                              <div className="w-1.5 h-1.5 sm:w-2 sm:h-2 bg-white rounded-full transition-transform duration-300 group-hover:scale-110" />
-                            </div>
-                          </span>
-                        </button>
-                      </div>
-
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                        <div
-                          className={`p-3 sm:p-4 rounded-xl border-2 transition-all duration-300 ${
-                            useRealTimeRecognition
-                              ? "border-neon-blue/50 bg-neon-blue/10 shadow-neon backdrop-blur-sm"
-                              : "border-dark-600/50 bg-dark-800/30 hover:border-dark-500/50 backdrop-blur-sm"
-                          }`}
-                        >
-                          <div className="flex items-center space-x-2 sm:space-x-3 mb-2">
-                            <div
-                              className={`w-6 h-6 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center transition-all duration-300 text-sm ${
-                                useRealTimeRecognition
-                                  ? "bg-neon-blue text-white shadow-neon"
-                                  : "bg-dark-600 text-gray-400"
-                              }`}
-                            >
-                              🎤
-                            </div>
-                            <h4 className="font-semibold text-white text-sm sm:text-base">
-                              Real-time Mode
-                            </h4>
-                          </div>
-                          <p className="text-xs sm:text-sm text-gray-400">
-                            Instant speech recognition as you speak. Recommended
-                            for natural conversations.
-                          </p>
-                        </div>
-
-                        <div
-                          className={`p-3 sm:p-4 rounded-xl border-2 transition-all duration-300 ${
-                            !useRealTimeRecognition
-                              ? "border-neon-purple/50 bg-neon-purple/10 shadow-neon-purple backdrop-blur-sm"
-                              : "border-dark-600/50 bg-dark-800/30 hover:border-dark-500/50 backdrop-blur-sm"
-                          }`}
-                        >
-                          <div className="flex items-center space-x-2 sm:space-x-3 mb-2">
-                            <div
-                              className={`w-6 h-6 sm:w-8 sm:h-8 rounded-lg flex items-center justify-center transition-all duration-300 text-sm ${
-                                !useRealTimeRecognition
-                                  ? "bg-neon-purple text-white shadow-neon-purple"
-                                  : "bg-dark-600 text-gray-400"
-                              }`}
-                            >
-                              📹
-                            </div>
-                            <h4 className="font-semibold text-white text-sm sm:text-base">
-                              Recording Mode
-                            </h4>
-                          </div>
-                          <p className="text-xs sm:text-sm text-gray-400">
-                            Record first, then process. Better for longer
-                            messages or poor connection.
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                </ClientOnly>
-
-                {/* Enhanced Voice Input Component */}
+                {/* Smart Voice Input - Unified Experience */}
                 <ClientOnly
                   fallback={
                     <div className="card animate-pulse">
@@ -834,82 +731,17 @@ export default function Home() {
                     </div>
                   }
                 >
-                  {useRealTimeRecognition ? (
-                    <div className="card-gradient hover-lift relative overflow-hidden">
-                      {/* Background decoration */}
-                      <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-neon-green/20 to-neon-blue/20 rounded-full -translate-y-16 translate-x-16 blur-xl"></div>
-                      <div className="absolute inset-0 bg-gradient-to-r from-neon-green/5 via-transparent to-neon-blue/5"></div>
-
-                      <div className="relative z-10">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 sm:mb-6 gap-3">
-                          <div className="flex items-center space-x-3 min-w-0 flex-1">
-                            <div className="relative w-10 h-10 sm:w-12 sm:h-12 bg-gradient-to-r from-neon-green to-neon-blue rounded-xl flex items-center justify-center shadow-lg animate-neon-pulse flex-shrink-0">
-                              <Mic className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
-                              <div className="absolute inset-0 bg-gradient-to-r from-neon-green to-neon-blue rounded-xl blur opacity-50 animate-pulse"></div>
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <h3 className="text-lg sm:text-xl font-semibold text-white truncate">
-                                Real-time Speech Recognition
-                              </h3>
-                              <p className="text-xs sm:text-sm text-gray-400">
-                                Click to start listening and speak naturally
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex items-center space-x-2 px-3 py-1 bg-neon-green/20 backdrop-blur-sm rounded-full border border-neon-green/30 flex-shrink-0">
-                            <div className="w-2 h-2 bg-neon-green rounded-full animate-pulse shadow-neon-green"></div>
-                            <span className="text-xs font-medium text-neon-green">
-                              LIVE
-                            </span>
-                          </div>
-                        </div>
-                        <RealTimeSpeechRecognition
-                          onTranscription={handleRealTimeTranscription}
-                          onError={(err) => setError(err.message)}
-                          isProcessing={isProcessing}
-                          disabled={false}
-                        />
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="card-gradient hover-lift relative overflow-hidden">
-                      {/* Background decoration */}
-                      <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-neon-purple/20 to-neon-pink/20 rounded-full -translate-y-16 translate-x-16 blur-xl"></div>
-                      <div className="absolute inset-0 bg-gradient-to-r from-neon-purple/5 via-transparent to-neon-pink/5"></div>
-
-                      <div className="relative z-10">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 sm:mb-6 gap-3">
-                          <div className="flex items-center space-x-3 min-w-0 flex-1">
-                            <div className="relative w-10 h-10 sm:w-12 sm:h-12 bg-gradient-to-r from-neon-purple to-neon-pink rounded-xl flex items-center justify-center shadow-lg animate-neon-pulse flex-shrink-0">
-                              <Volume2 className="w-5 h-5 sm:w-6 sm:h-6 text-white" />
-                              <div className="absolute inset-0 bg-gradient-to-r from-neon-purple to-neon-pink rounded-xl blur opacity-50 animate-pulse"></div>
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <h3 className="text-lg sm:text-xl font-semibold text-white truncate">
-                                Audio Recording
-                              </h3>
-                              <p className="text-xs sm:text-sm text-gray-400">
-                                Record your message and process offline
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex items-center space-x-2 px-3 py-1 bg-neon-purple/20 backdrop-blur-sm rounded-full border border-neon-purple/30 flex-shrink-0">
-                            <div className="w-2 h-2 bg-neon-purple rounded-full animate-pulse shadow-neon-purple"></div>
-                            <span className="text-xs font-medium text-neon-purple">
-                              RECORD
-                            </span>
-                          </div>
-                        </div>
-                        <VoiceRecorder
-                          onAudioData={processVoiceInput}
-                          onError={(err) => setError(err.message)}
-                          isProcessing={isProcessing}
-                          disabled={!areWorkersReady()}
-                          maxDuration={300000} // 5 minutes
-                        />
-                      </div>
-                    </div>
-                  )}
+                  <SmartVoiceInput
+                    onTranscription={(transcript: string) => {
+                      setCurrentTranscript(transcript);
+                      if (transcript.trim()) {
+                        handleTranscript(transcript);
+                      }
+                    }}
+                    onError={(error) => setError(error.message)}
+                    isProcessing={isProcessing}
+                    disabled={isSpeaking}
+                  />
                 </ClientOnly>
 
                 {/* Enhanced Status Section */}
@@ -926,47 +758,21 @@ export default function Home() {
                           Processing Status
                         </h3>
 
-                        <div className="space-y-4">
+                        <div className="space-y-6">
                           {isProcessing && (
-                            <div className="flex items-center space-x-4 p-4 bg-neon-blue/10 backdrop-blur-sm rounded-xl border border-neon-blue/30">
-                              <div className="relative">
-                                <div className="animate-spin rounded-full h-8 w-8 border-3 border-neon-blue border-t-transparent" />
-                                <div className="absolute inset-0 flex items-center justify-center">
-                                  <div className="w-2 h-2 bg-neon-blue rounded-full animate-pulse shadow-neon" />
-                                </div>
-                              </div>
-                              <div>
-                                <p className="font-medium text-neon-blue">
-                                  Processing your voice...
-                                </p>
-                                <p className="text-sm text-gray-400">
-                                  Converting speech to text and generating AI
-                                  response
-                                </p>
-                              </div>
-                            </div>
+                            <EnhancedLoading
+                              message="Processing your request"
+                              type="processing"
+                              className="py-8"
+                            />
                           )}
 
                           {isSpeaking && (
-                            <div className="flex items-center space-x-4 p-4 bg-neon-green/10 backdrop-blur-sm rounded-xl border border-neon-green/30">
-                              <div className="relative">
-                                <ClientOnly
-                                  fallback={
-                                    <div className="w-8 h-8 bg-neon-green rounded-full animate-pulse shadow-neon-green" />
-                                  }
-                                >
-                                  <Volume2 className="w-8 h-8 text-neon-green animate-bounce-slow shadow-neon-green" />
-                                </ClientOnly>
-                              </div>
-                              <div>
-                                <p className="font-medium text-neon-green">
-                                  Speaking response...
-                                </p>
-                                <p className="text-sm text-gray-400">
-                                  Playing AI-generated voice response
-                                </p>
-                              </div>
-                            </div>
+                            <EnhancedLoading
+                              message="Speaking response"
+                              type="speaking"
+                              className="py-8"
+                            />
                           )}
 
                           {currentTranscript && (
@@ -1132,65 +938,30 @@ export default function Home() {
                         </div>
                       </div>
                     ) : (
-                      <div className="space-y-4 sm:space-y-6 max-h-96 overflow-y-auto scrollbar-thin scrollbar-thumb-neon-blue/30 scrollbar-track-dark-800 pr-2">
+                      <div className="space-y-2 max-h-96 overflow-y-auto scrollbar-thin scrollbar-thumb-neon-blue/30 scrollbar-track-dark-800 pr-2">
                         {messages.map((message, index) => (
-                          <div
+                          <EnhancedMessage
                             key={message.id}
-                            className={`flex animate-fade-in msg-delay-${
+                            message={message}
+                            onPlayAudio={async (text: string) => {
+                              try {
+                                setIsSpeaking(true);
+                                const audioBuffer = await synthesizeSpeech(
+                                  text
+                                );
+                                const audioData = new Float32Array(audioBuffer);
+                                await playAudio(audioData, 22050);
+                              } catch (error) {
+                                console.error("Audio playback failed:", error);
+                              } finally {
+                                setIsSpeaking(false);
+                              }
+                            }}
+                            isPlaying={isSpeaking}
+                            className={`animate-fade-in msg-delay-${
                               index % 16
-                            } ${
-                              message.type === "user"
-                                ? "justify-end"
-                                : "justify-start"
                             }`}
-                          >
-                            <div
-                              className={`relative max-w-[85%] sm:max-w-sm md:max-w-md px-3 py-2 sm:px-4 sm:py-3 rounded-xl shadow-lg transition-all duration-300 hover:scale-105 ${
-                                message.type === "user"
-                                  ? "message-bubble-user"
-                                  : "message-bubble-assistant"
-                              }`}
-                            >
-                              <div className="flex items-start space-x-2 sm:space-x-3">
-                                <div
-                                  className={`w-6 h-6 sm:w-8 sm:h-8 rounded-full flex items-center justify-center flex-shrink-0 shadow-lg ${
-                                    message.type === "user"
-                                      ? "bg-gradient-to-r from-neon-blue to-neon-purple"
-                                      : "bg-gradient-to-r from-neon-green to-neon-blue"
-                                  }`}
-                                >
-                                  <ClientOnly
-                                    fallback={
-                                      <div className="w-3 h-3 sm:w-4 sm:h-4" />
-                                    }
-                                  >
-                                    {message.type === "user" ? (
-                                      <User className="w-3 h-3 sm:w-4 sm:h-4 text-white" />
-                                    ) : (
-                                      <Bot className="w-3 h-3 sm:w-4 sm:h-4 text-white" />
-                                    )}
-                                  </ClientOnly>
-                                </div>
-                                <div className="flex-1 min-w-0">
-                                  <p className="text-xs sm:text-sm font-medium mb-1">
-                                    {message.type === "user"
-                                      ? "You"
-                                      : "Assistant"}
-                                  </p>
-                                  <div className="text-xs sm:text-sm leading-relaxed">
-                                    {message.content}
-                                  </div>
-                                  <div className="mt-1 sm:mt-2 text-xs text-gray-500">
-                                    <ClientOnly
-                                      fallback={<span>Just now</span>}
-                                    >
-                                      <SafeTime timestamp={message.timestamp} />
-                                    </ClientOnly>
-                                  </div>
-                                </div>
-                              </div>
-                            </div>
-                          </div>
+                          />
                         ))}
                       </div>
                     )}
@@ -1680,41 +1451,6 @@ export default function Home() {
               </div>
             </div>
           </main>
-
-          {/* Floating Quick Action Button */}
-          <ClientOnly fallback={null}>
-            <div className="fixed bottom-8 right-8 z-50">
-              <button
-                onClick={() =>
-                  setUseRealTimeRecognition(!useRealTimeRecognition)
-                }
-                className="group relative w-16 h-16 bg-gradient-to-r from-neon-blue to-neon-purple text-white rounded-full shadow-2xl hover:shadow-3xl transition-all duration-300 hover:scale-110 focus:ring-4 focus:ring-neon-blue/50 border border-neon-blue/30 overflow-hidden"
-                title={`Switch to ${
-                  useRealTimeRecognition ? "Recording" : "Real-time"
-                } mode`}
-              >
-                {/* Pulse ring effect */}
-                <div className="absolute inset-0 rounded-full bg-neon-blue/40 opacity-20 animate-ping"></div>
-                <div className="absolute inset-0 rounded-full bg-gradient-to-r from-neon-blue to-neon-purple opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
-
-                {/* Main icon */}
-                <div className="relative z-10 flex items-center justify-center w-full h-full">
-                  {useRealTimeRecognition ? (
-                    <Mic className="w-7 h-7 transition-transform group-hover:scale-110" />
-                  ) : (
-                    <Volume2 className="w-7 h-7 transition-transform group-hover:scale-110" />
-                  )}
-                </div>
-
-                {/* Mode indicator badge */}
-                <div className="absolute -top-2 -right-2 w-6 h-6 bg-gradient-to-r from-neon-yellow to-neon-orange rounded-full flex items-center justify-center shadow-lg">
-                  <span className="text-xs font-bold text-white">
-                    {useRealTimeRecognition ? "RT" : "RC"}
-                  </span>
-                </div>
-              </button>
-            </div>
-          </ClientOnly>
         </div>
       </HydrationSafe>
     </>

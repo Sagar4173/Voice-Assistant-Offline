@@ -467,9 +467,11 @@ export function useWebWorkers({
     await initializeWorkersOnce();
   }, [initializeWorkersOnce]);
 
-  // Check if workers are ready
+  // Check if workers are ready (including fallback mode)
   const areWorkersReady = useCallback((): boolean => {
-    return status.stt === "ready" && status.tts === "ready";
+    const sttReady = status.stt === "ready" || status.stt === "fallback";
+    const ttsReady = status.tts === "ready" || status.tts === "fallback";
+    return sttReady && ttsReady;
   }, [status]);
 
   // Get worker status for debugging
