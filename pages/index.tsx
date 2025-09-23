@@ -39,6 +39,11 @@ import {
 } from "@/types";
 import { performanceTracker } from "@/utils/performanceTracker";
 import { playAudio } from "@/utils/audioUtils";
+import {
+  queueChatRequest,
+  processOfflineQueue,
+  getQueueStatus,
+} from "@/utils/offlineQueue";
 
 export default function Home() {
   const [messages, setMessages] = useState<ConversationMessage[]>([]);
@@ -127,14 +132,14 @@ export default function Home() {
             apiResponse = await response.json();
             apiCallLatency = performanceTracker.endTimer("api-call");
           } catch (error) {
-            // Queue the request for when we're back online
-            queueOperation("chat", {
-              message: transcript,
-              conversationHistory: messages.slice(-10).map((msg) => ({
+            // Queue the request for when we're back online using the new offline queue
+            queueChatRequest(
+              transcript,
+              messages.slice(-10).map((msg) => ({
                 role: msg.type === "user" ? "user" : "assistant",
                 content: msg.content,
-              })),
-            });
+              }))
+            );
 
             apiCallLatency = performanceTracker.endTimer("api-call");
             throw new Error(
@@ -142,14 +147,14 @@ export default function Home() {
             );
           }
         } else {
-          // Offline mode - queue the request
-          queueOperation("chat", {
-            message: transcript,
-            conversationHistory: messages.slice(-10).map((msg) => ({
+          // Offline mode - queue the request using the new offline queue
+          queueChatRequest(
+            transcript,
+            messages.slice(-10).map((msg) => ({
               role: msg.type === "user" ? "user" : "assistant",
               content: msg.content,
-            })),
-          });
+            }))
+          );
 
           apiCallLatency = performanceTracker.endTimer("api-call");
           throw new Error(
@@ -220,7 +225,7 @@ export default function Home() {
         setCurrentTranscript("");
       }
     },
-    [addMessage, messages, isOnline, queueOperation, synthesizeSpeech]
+    [addMessage, messages, isOnline, synthesizeSpeech]
   );
 
   // Process audio through the complete pipeline (keep for backward compatibility)
@@ -412,6 +417,49 @@ export default function Home() {
       window.removeEventListener("processOfflineQueue", handleProcessQueue);
   }, [isOnline, processQueue, addMessage]);
 
+  // Handle offline queue events from the new queue system
+  useEffect(() => {
+    const handleQueuedResponse = (event: CustomEvent) => {
+      const { response, originalData } = event.detail;
+      addMessage("assistant", `[Queued Response] ${response.message}`);
+    };
+
+    const handleQueueProcessed = (event: CustomEvent) => {
+      const { processedCount } = event.detail;
+      if (processedCount > 0) {
+        console.log(`Processed ${processedCount} queued requests`);
+        // You could show a toast notification here
+      }
+    };
+
+    // Process offline queue when coming back online
+    const handleOnline = () => {
+      processOfflineQueue().catch(console.error);
+    };
+
+    window.addEventListener(
+      "queued-chat-response",
+      handleQueuedResponse as EventListener
+    );
+    window.addEventListener(
+      "offline-queue-processed",
+      handleQueueProcessed as EventListener
+    );
+    window.addEventListener("online", handleOnline);
+
+    return () => {
+      window.removeEventListener(
+        "queued-chat-response",
+        handleQueuedResponse as EventListener
+      );
+      window.removeEventListener(
+        "offline-queue-processed",
+        handleQueueProcessed as EventListener
+      );
+      window.removeEventListener("online", handleOnline);
+    };
+  }, [addMessage]);
+
   // Clear conversation
   const clearConversation = useCallback(() => {
     setMessages([]);
@@ -432,6 +480,7 @@ export default function Home() {
         />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
         <link rel="icon" href="/favicon.svg" />
+        <link rel="apple-touch-icon" href="/icons/icon-192x192.svg" />
         <link rel="manifest" href="/manifest.json" />
         <meta name="theme-color" content="#00d4ff" />
       </Head>
@@ -441,71 +490,46 @@ export default function Home() {
           {/* Ultra Cyberpunk Floating Particles Background */}
           <div className="fixed inset-0 pointer-events-none z-0">
             {/* Primary Neon Blue Particles */}
-            {Array.from({ length: 15 }).map((_, i) => (
-              <div
-                key={`blue-${i}`}
-                className="absolute rounded-full bg-neon-blue/20 animate-pulse"
-                style={{
-                  width: `${2 + Math.random() * 4}px`,
-                  height: `${2 + Math.random() * 4}px`,
-                  left: `${Math.random() * 100}%`,
-                  top: `${Math.random() * 100}%`,
-                  animationDelay: `${Math.random() * 3}s`,
-                  animationDuration: `${2 + Math.random() * 3}s`,
-                  filter:
-                    "blur(0.5px) drop-shadow(0 0 8px rgba(0, 212, 255, 0.4))",
-                }}
-              />
-            ))}
+            <div className="particle-blue particle-size-lg particle-pos-1 particle-delay-1 particle-duration-normal" />
+            <div className="particle-blue particle-size-md particle-pos-5 particle-delay-3 particle-duration-slow" />
+            <div className="particle-blue particle-size-sm particle-pos-9 particle-delay-5 particle-duration-fast" />
+            <div className="particle-blue particle-size-xl particle-pos-13 particle-delay-2 particle-duration-slower" />
+            <div className="particle-blue particle-size-md particle-pos-17 particle-delay-4 particle-duration-normal" />
+            <div className="particle-blue particle-size-sm particle-pos-21 particle-delay-6 particle-duration-slow" />
+            <div className="particle-blue particle-size-lg particle-pos-3 particle-delay-7 particle-duration-fast" />
+            <div className="particle-blue particle-size-md particle-pos-7 particle-delay-1 particle-duration-slower" />
+            <div className="particle-blue particle-size-xl particle-pos-11 particle-delay-8 particle-duration-normal" />
+            <div className="particle-blue particle-size-sm particle-pos-15 particle-delay-3 particle-duration-slow" />
+            <div className="particle-blue particle-size-lg particle-pos-19 particle-delay-5 particle-duration-fast" />
+            <div className="particle-blue particle-size-md particle-pos-23 particle-delay-2 particle-duration-slower" />
+            <div className="particle-blue particle-size-sm particle-pos-2 particle-delay-7 particle-duration-normal" />
+            <div className="particle-blue particle-size-xl particle-pos-6 particle-delay-4 particle-duration-slow" />
+            <div className="particle-blue particle-size-md particle-pos-10 particle-delay-6 particle-duration-fast" />
 
             {/* Purple Floating Orbs */}
-            {Array.from({ length: 10 }).map((_, i) => (
-              <div
-                key={`purple-${i}`}
-                className="absolute rounded-full bg-neon-purple/30 animate-ping"
-                style={{
-                  width: `${1 + Math.random() * 2}px`,
-                  height: `${1 + Math.random() * 2}px`,
-                  left: `${Math.random() * 100}%`,
-                  top: `${Math.random() * 100}%`,
-                  animationDelay: `${Math.random() * 4}s`,
-                  animationDuration: `${1.5 + Math.random() * 2}s`,
-                  filter:
-                    "blur(0.3px) drop-shadow(0 0 6px rgba(168, 85, 247, 0.5))",
-                }}
-              />
-            ))}
+            <div className="particle-purple particle-size-sm particle-pos-4 particle-delay-2 particle-duration-normal" />
+            <div className="particle-purple particle-size-xs particle-pos-8 particle-delay-4 particle-duration-slow" />
+            <div className="particle-purple particle-size-md particle-pos-12 particle-delay-6 particle-duration-fast" />
+            <div className="particle-purple particle-size-sm particle-pos-16 particle-delay-1 particle-duration-slower" />
+            <div className="particle-purple particle-size-xs particle-pos-20 particle-delay-8 particle-duration-normal" />
+            <div className="particle-purple particle-size-md particle-pos-1 particle-delay-3 particle-duration-slow" />
+            <div className="particle-purple particle-size-sm particle-pos-5 particle-delay-5 particle-duration-fast" />
+            <div className="particle-purple particle-size-xs particle-pos-9 particle-delay-7 particle-duration-slower" />
+            <div className="particle-purple particle-size-md particle-pos-13 particle-delay-2 particle-duration-normal" />
+            <div className="particle-purple particle-size-sm particle-pos-17 particle-delay-4 particle-duration-slow" />
 
             {/* Green Energy Particles */}
-            {Array.from({ length: 8 }).map((_, i) => (
-              <div
-                key={`green-${i}`}
-                className="absolute rounded-full bg-neon-green/25 animate-bounce"
-                style={{
-                  width: `${1.5 + Math.random() * 2}px`,
-                  height: `${1.5 + Math.random() * 2}px`,
-                  left: `${Math.random() * 100}%`,
-                  top: `${Math.random() * 100}%`,
-                  animationDelay: `${Math.random() * 5}s`,
-                  animationDuration: `${2.5 + Math.random() * 2}s`,
-                  filter:
-                    "blur(0.4px) drop-shadow(0 0 5px rgba(16, 255, 148, 0.6))",
-                }}
-              />
-            ))}
+            <div className="particle-green particle-size-md particle-pos-14 particle-delay-3 particle-duration-normal" />
+            <div className="particle-green particle-size-sm particle-pos-18 particle-delay-5 particle-duration-slow" />
+            <div className="particle-green particle-size-lg particle-pos-22 particle-delay-7 particle-duration-fast" />
+            <div className="particle-green particle-size-md particle-pos-2 particle-delay-1 particle-duration-slower" />
+            <div className="particle-green particle-size-sm particle-pos-6 particle-delay-8 particle-duration-normal" />
+            <div className="particle-green particle-size-lg particle-pos-10 particle-delay-4 particle-duration-slow" />
+            <div className="particle-green particle-size-md particle-pos-3 particle-delay-6 particle-duration-fast" />
+            <div className="particle-green particle-size-sm particle-pos-7 particle-delay-2 particle-duration-slower" />
 
             {/* Holographic Grid Overlay */}
-            <div
-              className="absolute inset-0 opacity-10"
-              style={{
-                backgroundImage: `
-                  linear-gradient(rgba(0, 212, 255, 0.1) 1px, transparent 1px),
-                  linear-gradient(90deg, rgba(0, 212, 255, 0.1) 1px, transparent 1px)
-                `,
-                backgroundSize: "60px 60px",
-                animation: "grid-drift 25s linear infinite",
-              }}
-            />
+            <div className="holographic-grid" />
 
             {/* Ambient Light Rays */}
             <div className="absolute top-0 left-1/4 w-1 h-full bg-gradient-to-b from-neon-blue/10 via-transparent to-transparent transform rotate-12" />
@@ -529,7 +553,7 @@ export default function Home() {
           </div>
 
           {/* Enhanced Header */}
-          <header className="bg-dark-900/80 backdrop-blur-xl border-b border-neon-blue/20 sticky top-0 z-40 relative">
+          <header className="bg-dark-900/80 backdrop-blur-xl border-b border-neon-blue/20 sticky top-0 z-40">
             <div className="absolute inset-0 bg-gradient-to-r from-neon-blue/5 via-transparent to-neon-purple/5"></div>
             <div className="container-responsive py-3 sm:py-4 relative z-10">
               <div className="flex items-center justify-between">
@@ -1112,12 +1136,13 @@ export default function Home() {
                         {messages.map((message, index) => (
                           <div
                             key={message.id}
-                            className={`flex animate-fade-in ${
+                            className={`flex animate-fade-in msg-delay-${
+                              index % 16
+                            } ${
                               message.type === "user"
                                 ? "justify-end"
                                 : "justify-start"
                             }`}
-                            style={{ animationDelay: `${index * 50}ms` }}
                           >
                             <div
                               className={`relative max-w-[85%] sm:max-w-sm md:max-w-md px-3 py-2 sm:px-4 sm:py-3 rounded-xl shadow-lg transition-all duration-300 hover:scale-105 ${

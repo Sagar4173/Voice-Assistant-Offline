@@ -21,6 +21,12 @@
       "sizes": "512x512",
       "type": "image/svg+xml",
       "purpose": "any maskable"
+    },
+    {
+      "src": "/icons/icon-192x192-backup.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
+      "purpose": "any"
     }
   ],
   "categories": ["productivity", "utilities", "accessibility"],
@@ -32,8 +38,9 @@
       "url": "/?action=record",
       "icons": [
         {
-          "src": "/icons/icon-192x192.png",
-          "sizes": "192x192"
+          "src": "/icons/icon-192x192.svg",
+          "sizes": "192x192",
+          "type": "image/svg+xml"
         }
       ]
     }
@@ -60,16 +67,16 @@
   },
   "screenshots": [
     {
-      "src": "/icons/screenshot-wide.png",
-      "sizes": "1280x720",
-      "type": "image/png",
+      "src": "/icons/icon-512x512.svg",
+      "sizes": "512x512",
+      "type": "image/svg+xml",
       "form_factor": "wide",
       "label": "Voice Assistant main interface"
     },
     {
-      "src": "/icons/screenshot-narrow.png",
-      "sizes": "540x720",
-      "type": "image/png",
+      "src": "/icons/icon-192x192.svg",
+      "sizes": "192x192",
+      "type": "image/svg+xml",
       "form_factor": "narrow",
       "label": "Voice Assistant mobile interface"
     }

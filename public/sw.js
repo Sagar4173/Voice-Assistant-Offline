@@ -1,9 +1,9 @@
 // Service Worker for offline-first voice assistant
-const CACHE_NAME = "voice-assistant-v1.0.0";
+const CACHE_NAME = "voice-assistant-v1.0.1";
 const STATIC_CACHE = `${CACHE_NAME}-static`;
 const DYNAMIC_CACHE = `${CACHE_NAME}-dynamic`;
 
-// Files to cache on install
+// Files to cache on install - ensure all critical files are included
 const STATIC_FILES = [
   "/",
   "/manifest.json",
@@ -15,6 +15,9 @@ const STATIC_FILES = [
   "/icons/icon-512x512.svg",
   "/favicon.svg",
   "/vendor/transformers.min.js",
+  "/_next/static/css/app-layout.css",
+  "/_next/static/chunks/webpack.js",
+  "/_next/static/chunks/main.js",
 ];
 
 // API routes that should not be cached
@@ -22,27 +25,68 @@ const NO_CACHE_PATHS = [
   "/api/",
   "/_next/webpack-hmr",
   "/_next/static/chunks/webpack",
+  "/__nextjs_original-stack-frame",
+];
+
+// Critical files that must be cached for offline functionality
+const CRITICAL_FILES = [
+  "/workers/stt-worker.js",
+  "/workers/tts-worker.js",
+  "/models/whisper-base.wasm",
+  "/models/tts-model.bin",
+  "/vendor/transformers.min.js",
 ];
 
 // Install event - cache static assets
 self.addEventListener("install", (event) => {
-  console.log("Service Worker: Installing");
+  console.log("Service Worker: Installing v1.0.1");
 
   event.waitUntil(
     (async () => {
       try {
         const staticCache = await caches.open(STATIC_CACHE);
 
-        // Cache static files with error handling
-        for (const file of STATIC_FILES) {
+        console.log("Service Worker: Caching critical files...");
+
+        // Cache critical files first
+        for (const file of CRITICAL_FILES) {
           try {
-            await staticCache.add(file);
+            const response = await fetch(file, {
+              cache: "reload",
+              headers: {
+                "Cache-Control": "no-cache",
+              },
+            });
+
+            if (response.ok) {
+              await staticCache.put(file, response);
+              console.log(`Service Worker: Cached critical file ${file}`);
+            } else {
+              console.warn(
+                `Service Worker: Failed to fetch critical file ${file}: ${response.status}`
+              );
+            }
           } catch (error) {
-            console.warn(`Failed to cache ${file}:`, error);
+            console.error(
+              `Service Worker: Error caching critical file ${file}:`,
+              error
+            );
           }
         }
 
-        console.log("Service Worker: Static files cached");
+        // Cache other static files with error handling
+        for (const file of STATIC_FILES) {
+          if (!CRITICAL_FILES.includes(file)) {
+            try {
+              await staticCache.add(file);
+              console.log(`Service Worker: Cached ${file}`);
+            } catch (error) {
+              console.warn(`Service Worker: Failed to cache ${file}:`, error);
+            }
+          }
+        }
+
+        console.log("Service Worker: Static files cached successfully");
       } catch (error) {
         console.error("Service Worker: Install failed", error);
       }

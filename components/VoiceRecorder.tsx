@@ -249,7 +249,7 @@ export default function VoiceRecorder({
           </div>
           <div className="w-full bg-dark-700 rounded-full h-2">
             <div
-              className={`h-2 rounded-full transition-all duration-300 ${
+              className={`h-2 rounded-full transition-all duration-300 progress-bar-dynamic ${
                 recordingState.duration / maxDuration > 0.9
                   ? "bg-red-500"
                   : recordingState.duration / maxDuration > 0.7

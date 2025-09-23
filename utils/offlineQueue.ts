@@ -1,0 +1,323 @@
+// Offline Queue Implementation for Voice Assistant
+// Handles queuing and processing of requests when offline
+
+export interface QueuedRequest {
+  id: string;
+  type: "chat" | "tts" | "stt" | "custom";
+  data: any;
+  timestamp: number;
+  retryCount?: number;
+  maxRetries?: number;
+}
+
+export interface OfflineQueueOptions {
+  maxQueueSize?: number;
+  maxRetries?: number;
+  retryDelay?: number;
+  storageKey?: string;
+}
+
+export class OfflineQueue {
+  private queue: QueuedRequest[] = [];
+  private processing = false;
+  private options: Required<OfflineQueueOptions>;
+
+  constructor(options: OfflineQueueOptions = {}) {
+    this.options = {
+      maxQueueSize: options.maxQueueSize ?? 100,
+      maxRetries: options.maxRetries ?? 3,
+      retryDelay: options.retryDelay ?? 5000,
+      storageKey: options.storageKey ?? "voice-assistant-offline-queue",
+    };
+
+    // Load existing queue from localStorage
+    this.loadFromStorage();
+
+    // Listen for online/offline events
+    if (typeof window !== "undefined") {
+      window.addEventListener("online", this.processQueue.bind(this));
+      window.addEventListener("offline", this.onOffline.bind(this));
+    }
+  }
+
+  // Add request to queue
+  enqueue(type: QueuedRequest["type"], data: any, maxRetries?: number): string {
+    const request: QueuedRequest = {
+      id: this.generateId(),
+      type,
+      data,
+      timestamp: Date.now(),
+      retryCount: 0,
+      maxRetries: maxRetries ?? this.options.maxRetries,
+    };
+
+    // Remove oldest requests if queue is full
+    if (this.queue.length >= this.options.maxQueueSize) {
+      this.queue.shift(); // Remove oldest
+    }
+
+    this.queue.push(request);
+    this.saveToStorage();
+
+    console.log(`Offline Queue: Added ${type} request (ID: ${request.id})`);
+    return request.id;
+  }
+
+  // Remove request from queue
+  dequeue(id: string): boolean {
+    const initialLength = this.queue.length;
+    this.queue = this.queue.filter((req) => req.id !== id);
+
+    if (this.queue.length < initialLength) {
+      this.saveToStorage();
+      console.log(`Offline Queue: Removed request (ID: ${id})`);
+      return true;
+    }
+
+    return false;
+  }
+
+  // Get all queued requests
+  getQueue(): QueuedRequest[] {
+    return [...this.queue];
+  }
+
+  // Get queue size
+  size(): number {
+    return this.queue.length;
+  }
+
+  // Clear all queued requests
+  clear(): void {
+    this.queue = [];
+    this.saveToStorage();
+    console.log("Offline Queue: Cleared all requests");
+  }
+
+  // Process queue when back online
+  async processQueue(): Promise<void> {
+    if (this.processing || this.queue.length === 0) {
+      return;
+    }
+
+    if (typeof navigator !== "undefined" && !navigator.onLine) {
+      console.log("Offline Queue: Still offline, skipping queue processing");
+      return;
+    }
+
+    this.processing = true;
+    console.log(
+      `Offline Queue: Processing ${this.queue.length} queued requests`
+    );
+
+    const requestsToProcess = [...this.queue];
+
+    for (const request of requestsToProcess) {
+      try {
+        const success = await this.processRequest(request);
+
+        if (success) {
+          this.dequeue(request.id);
+        } else {
+          // Increment retry count
+          request.retryCount = (request.retryCount ?? 0) + 1;
+
+          // Remove if max retries reached
+          if (
+            request.retryCount >=
+            (request.maxRetries ?? this.options.maxRetries)
+          ) {
+            console.warn(
+              `Offline Queue: Max retries reached for request ${request.id}, removing from queue`
+            );
+            this.dequeue(request.id);
+          }
+        }
+      } catch (error) {
+        console.error(
+          `Offline Queue: Error processing request ${request.id}:`,
+          error
+        );
+        request.retryCount = (request.retryCount ?? 0) + 1;
+
+        if (
+          request.retryCount >= (request.maxRetries ?? this.options.maxRetries)
+        ) {
+          this.dequeue(request.id);
+        }
+      }
+
+      // Add delay between requests to avoid overwhelming the server
+      if (this.queue.length > 0) {
+        await this.delay(1000);
+      }
+    }
+
+    this.processing = false;
+    this.saveToStorage();
+
+    // Dispatch event for UI updates
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(
+        new CustomEvent("offline-queue-processed", {
+          detail: {
+            processedCount: requestsToProcess.length - this.queue.length,
+          },
+        })
+      );
+    }
+  }
+
+  // Process individual request (override this method for custom processing)
+  private async processRequest(request: QueuedRequest): Promise<boolean> {
+    try {
+      console.log(`Processing queued ${request.type} request:`, request.id);
+
+      switch (request.type) {
+        case "chat":
+          return await this.processChatRequest(request);
+        case "tts":
+          return await this.processTTSRequest(request);
+        case "stt":
+          return await this.processSTTRequest(request);
+        default:
+          console.warn(`Unknown request type: ${request.type}`);
+          return false;
+      }
+    } catch (error) {
+      console.error(`Failed to process request ${request.id}:`, error);
+      return false;
+    }
+  }
+
+  // Process chat requests
+  private async processChatRequest(request: QueuedRequest): Promise<boolean> {
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(request.data),
+      });
+
+      if (response.ok) {
+        const result = await response.json();
+
+        // Dispatch event with response for UI handling
+        if (typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("queued-chat-response", {
+              detail: {
+                requestId: request.id,
+                response: result,
+                originalData: request.data,
+              },
+            })
+          );
+        }
+
+        return true;
+      }
+
+      return false;
+    } catch (error) {
+      console.error("Failed to process chat request:", error);
+      return false;
+    }
+  }
+
+  // Process TTS requests
+  private async processTTSRequest(request: QueuedRequest): Promise<boolean> {
+    // TTS requests are typically handled locally, so they should succeed immediately
+    // This is mainly for consistency and future enhancements
+    console.log("Processing TTS request:", request.data);
+    return true;
+  }
+
+  // Process STT requests
+  private async processSTTRequest(request: QueuedRequest): Promise<boolean> {
+    // STT requests are typically handled locally, so they should succeed immediately
+    // This is mainly for consistency and future enhancements
+    console.log("Processing STT request:", request.data);
+    return true;
+  }
+
+  // Generate unique ID
+  private generateId(): string {
+    return `req_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
+  }
+
+  // Delay helper
+  private delay(ms: number): Promise<void> {
+    return new Promise((resolve) => setTimeout(resolve, ms));
+  }
+
+  // Handle offline event
+  private onOffline(): void {
+    console.log("Offline Queue: Device went offline");
+  }
+
+  // Save queue to localStorage
+  private saveToStorage(): void {
+    if (typeof localStorage !== "undefined") {
+      try {
+        localStorage.setItem(
+          this.options.storageKey,
+          JSON.stringify(this.queue)
+        );
+      } catch (error) {
+        console.error("Failed to save offline queue to storage:", error);
+      }
+    }
+  }
+
+  // Load queue from localStorage
+  private loadFromStorage(): void {
+    if (typeof localStorage !== "undefined") {
+      try {
+        const stored = localStorage.getItem(this.options.storageKey);
+        if (stored) {
+          this.queue = JSON.parse(stored);
+          console.log(
+            `Offline Queue: Loaded ${this.queue.length} requests from storage`
+          );
+        }
+      } catch (error) {
+        console.error("Failed to load offline queue from storage:", error);
+        this.queue = [];
+      }
+    }
+  }
+}
+
+// Global offline queue instance
+export const offlineQueue = new OfflineQueue({
+  maxQueueSize: 50,
+  maxRetries: 3,
+  retryDelay: 5000,
+});
+
+// Helper functions for common operations
+export const queueChatRequest = (
+  message: string,
+  conversationHistory: any[]
+) => {
+  return offlineQueue.enqueue("chat", {
+    message,
+    conversationHistory,
+  });
+};
+
+export const processOfflineQueue = async () => {
+  return offlineQueue.processQueue();
+};
+
+export const getQueueStatus = () => ({
+  size: offlineQueue.size(),
+  queue: offlineQueue.getQueue(),
+});
+
+export const clearOfflineQueue = () => {
+  offlineQueue.clear();
+};
