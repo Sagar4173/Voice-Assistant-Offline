@@ -96,6 +96,15 @@ export default function SmartVoiceInput({
     return "realtime";
   }, [capabilities, isOnline]);
 
+  // Handle fallback to recording mode
+  const handleFallbackToRecording = useCallback(async () => {
+    setInputMethod("recording");
+    if (preferences.audioFeedbackEnabled) {
+      await audioFeedback.playNotification();
+    }
+    startFallbackRecording();
+  }, [preferences.audioFeedbackEnabled, startFallbackRecording]);
+
   // Initialize real-time recognition
   const initializeRealTimeRecognition = useCallback(() => {
     const SpeechRecognition =
@@ -154,16 +163,7 @@ export default function SmartVoiceInput({
     };
 
     return recognition;
-  }, [preferences.preferredLanguage, onTranscription, onError]);
-
-  // Handle fallback to recording mode
-  const handleFallbackToRecording = useCallback(async () => {
-    setInputMethod("recording");
-    if (preferences.audioFeedbackEnabled) {
-      await audioFeedback.playNotification();
-    }
-    startFallbackRecording();
-  }, [preferences.audioFeedbackEnabled, startFallbackRecording]);
+  }, [preferences.preferredLanguage, onTranscription, onError, handleFallbackToRecording]);
 
   // Handle fallback recording completion
   async function handleFallbackComplete(audioData: Float32Array) {
@@ -333,48 +333,68 @@ export default function SmartVoiceInput({
   }
 
   return (
-    <div className={`flex flex-col items-center space-y-4 ${className}`}>
-      {/* Main Voice Button */}
-      <button
-        onClick={isActive ? handleStop : handleActivate}
-        disabled={disabled || isProcessing}
-        className={`
-          relative w-16 h-16 sm:w-20 sm:h-20 rounded-full flex items-center justify-center
-          transition-all duration-300 transform hover:scale-105 active:scale-95
-          focus:outline-none focus:ring-4 focus:ring-blue-300
-          disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none
-          touch-manipulation select-none
-          ${
-            isActive
-              ? "bg-red-500 hover:bg-red-600 text-white animate-pulse"
-              : "bg-blue-500 hover:bg-blue-600 text-white"
-          }
-        `}
-        title={isActive ? "Stop" : "Start Voice Input"}
-        data-testid="smart-voice-button"
-      >
-        <ClientOnly fallback={<div className="w-6 h-6 sm:w-8 sm:h-8" />}>
-          {isProcessing ? (
-            <Loader className="w-6 h-6 sm:w-8 sm:h-8 animate-spin" />
-          ) : isActive ? (
-            <Square className="w-6 h-6 sm:w-8 sm:h-8" />
-          ) : (
-            <Mic className="w-6 h-6 sm:w-8 sm:h-8" />
+    <div className={`flex flex-col items-center space-y-6 ${className}`}>
+      {/* Enhanced Main Voice Button */}
+      <div className="relative">
+        {/* Outer glow ring */}
+        <div className={`absolute inset-0 rounded-full transition-all duration-500 ${
+          isActive 
+            ? "animate-ping bg-red-400/30 scale-150" 
+            : "bg-neon-blue/20 scale-125 animate-pulse"
+        }`}></div>
+        
+        {/* Middle ring */}
+        <div className={`absolute inset-0 rounded-full transition-all duration-300 ${
+          isActive 
+            ? "bg-red-500/40 scale-110" 
+            : "bg-neon-blue/30 scale-105"
+        }`}></div>
+
+        <button
+          onClick={isActive ? handleStop : handleActivate}
+          disabled={disabled || isProcessing}
+          className={`
+            relative w-24 h-24 sm:w-32 sm:h-32 md:w-36 md:h-36 rounded-full 
+            flex items-center justify-center shadow-2xl
+            transition-all duration-300 transform hover:scale-105 active:scale-95
+            focus:outline-none focus:ring-4 focus:ring-opacity-50
+            disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none
+            touch-manipulation select-none overflow-hidden
+            ${
+              isActive
+                ? "bg-gradient-to-r from-red-500 via-red-600 to-red-700 hover:from-red-600 hover:via-red-700 hover:to-red-800 text-white focus:ring-red-300 shadow-red-500/50"
+                : "bg-gradient-to-r from-neon-blue via-blue-500 to-neon-purple hover:from-blue-600 hover:via-blue-600 hover:to-purple-600 text-white focus:ring-blue-300 shadow-neon-blue/50"
+            }
+          `}
+          title={isActive ? "Stop Recording" : "Start Voice Input"}
+          data-testid="smart-voice-button"
+        >
+          {/* Inner gradient overlay */}
+          <div className="absolute inset-0 bg-gradient-to-r from-white/10 via-transparent to-white/5 rounded-full"></div>
+          
+          {/* Icon */}
+          <ClientOnly fallback={<div className="w-8 h-8 sm:w-12 sm:h-12" />}>
+            {isProcessing ? (
+              <Loader className="w-8 h-8 sm:w-12 sm:h-12 md:w-14 md:h-14 animate-spin relative z-10" />
+            ) : isActive ? (
+              <Square className="w-8 h-8 sm:w-12 sm:h-12 md:w-14 md:h-14 relative z-10" />
+            ) : (
+              <Mic className="w-8 h-8 sm:w-12 sm:h-12 md:w-14 md:h-14 relative z-10" />
+            )}
+          </ClientOnly>
+          {/* Activity indicator */}
+          {isActive && (
+            <div className="absolute -top-2 -right-2 w-6 h-6 bg-red-400 rounded-full animate-ping z-20" />
           )}
-        </ClientOnly>
 
-        {/* Activity indicator */}
-        {isActive && (
-          <div className="absolute -top-1 -right-1 w-4 h-4 bg-red-400 rounded-full animate-ping" />
-        )}
-
-        {/* Offline indicator */}
-        {!isOnline && (
-          <div className="absolute -bottom-1 -right-1 w-4 h-4 bg-orange-500 rounded-full flex items-center justify-center">
-            <WifiOff className="w-2 h-2 text-white" />
-          </div>
-        )}
-      </button>
+          {/* Offline indicator */}
+          {!isOnline && (
+            <div className="absolute -bottom-2 -right-2 w-6 h-6 bg-orange-500 rounded-full flex items-center justify-center z-20 shadow-lg">
+              <WifiOff className="w-3 h-3 text-white" />
+            </div>
+          )}
+        </button>
+      </div>
 
       {/* Status Display */}
       <div className="text-center">

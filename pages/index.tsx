@@ -717,9 +717,9 @@ export default function Home() {
               )}
             </ClientOnly>
 
-            <div className="grid grid-cols-1 xl:grid-cols-3 gap-4 sm:gap-6 lg:gap-8">
+            <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 sm:gap-6 lg:gap-8">
               {/* Enhanced Main Chat Area */}
-              <div className="xl:col-span-2 space-y-6 sm:space-y-8">
+              <div className="lg:col-span-3 space-y-6 sm:space-y-8">
                 {/* Smart Voice Input - Unified Experience */}
                 <ClientOnly
                   fallback={
@@ -970,7 +970,7 @@ export default function Home() {
               </div>
 
               {/* Enhanced Sidebar */}
-              <div className="space-y-6 sm:space-y-8">
+              <div className="lg:col-span-2 space-y-6 sm:space-y-8">
                 {/* Performance Metrics */}
                 <ClientOnly
                   fallback={
