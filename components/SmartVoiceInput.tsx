@@ -163,7 +163,12 @@ export default function SmartVoiceInput({
     };
 
     return recognition;
-  }, [preferences.preferredLanguage, onTranscription, onError, handleFallbackToRecording]);
+  }, [
+    preferences.preferredLanguage,
+    onTranscription,
+    onError,
+    handleFallbackToRecording,
+  ]);
 
   // Handle fallback recording completion
   async function handleFallbackComplete(audioData: Float32Array) {
@@ -337,18 +342,20 @@ export default function SmartVoiceInput({
       {/* Enhanced Main Voice Button */}
       <div className="relative">
         {/* Outer glow ring */}
-        <div className={`absolute inset-0 rounded-full transition-all duration-500 ${
-          isActive 
-            ? "animate-ping bg-red-400/30 scale-150" 
-            : "bg-neon-blue/20 scale-125 animate-pulse"
-        }`}></div>
-        
+        <div
+          className={`absolute inset-0 rounded-full transition-all duration-500 ${
+            isActive
+              ? "animate-ping bg-red-400/30 scale-150"
+              : "bg-neon-blue/20 scale-125 animate-pulse"
+          }`}
+        ></div>
+
         {/* Middle ring */}
-        <div className={`absolute inset-0 rounded-full transition-all duration-300 ${
-          isActive 
-            ? "bg-red-500/40 scale-110" 
-            : "bg-neon-blue/30 scale-105"
-        }`}></div>
+        <div
+          className={`absolute inset-0 rounded-full transition-all duration-300 ${
+            isActive ? "bg-red-500/40 scale-110" : "bg-neon-blue/30 scale-105"
+          }`}
+        ></div>
 
         <button
           onClick={isActive ? handleStop : handleActivate}
@@ -371,7 +378,7 @@ export default function SmartVoiceInput({
         >
           {/* Inner gradient overlay */}
           <div className="absolute inset-0 bg-gradient-to-r from-white/10 via-transparent to-white/5 rounded-full"></div>
-          
+
           {/* Icon */}
           <ClientOnly fallback={<div className="w-8 h-8 sm:w-12 sm:h-12" />}>
             {isProcessing ? (
