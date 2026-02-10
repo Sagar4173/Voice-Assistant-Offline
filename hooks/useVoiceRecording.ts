@@ -1,16 +1,11 @@
 import { useState, useRef, useCallback, useEffect } from "react";
 import { RecordingState, AudioConfig, AudioChunk } from "@/types";
-import {
-  getAudioConfig,
-  calculateAudioLevel,
-  applyNoiseReduction,
-  resampleAudio,
-} from "@/utils/audioUtils";
+import { getAudioConfig, calculateAudioLevel } from "@/utils/audioUtils";
 import { performanceTracker } from "@/utils/performanceTracker";
 
 interface UseVoiceRecordingOptions {
   onAudioChunk?: (chunk: AudioChunk) => void;
-  onRecordingComplete?: (audioData: Float32Array) => void;
+  onRecordingComplete?: (audioData: Float32Array, sampleRate: number) => void;
   onError?: (error: Error) => void;
   maxDuration?: number; // in milliseconds
   chunkSize?: number; // in samples
@@ -252,7 +247,7 @@ export function useVoiceRecording({
 
           if (blobs.length === 0) {
             console.warn("No audio chunks recorded");
-            onRecordingComplete?.(new Float32Array(0));
+            onRecordingComplete?.(new Float32Array(0), 0);
             return;
           }
 
@@ -281,50 +276,30 @@ export function useVoiceRecording({
             hasAudio: channelData.some((sample) => Math.abs(sample) > 0.001),
           });
 
-          // Resample to 16 kHz (Whisper's expected rate) before any processing
-          const TARGET_SAMPLE_RATE = 16000;
-          const resampled =
-            audioBuffer.sampleRate !== TARGET_SAMPLE_RATE
-              ? resampleAudio(
-                  channelData,
-                  audioBuffer.sampleRate,
-                  TARGET_SAMPLE_RATE,
-                )
-              : channelData;
+          // Send the raw decoded audio and its sample rate to the callback.
+          // Do NOT manually resample or apply a noise gate — the Whisper
+          // pipeline in Transformers.js handles resampling with a proper
+          // sinc filter internally, and a hard noise gate destroys quiet
+          // speech and creates artifacts that confuse the model.
 
-          // Apply gentle noise reduction with much lower threshold for browser audio
-          const cleanedData = applyNoiseReduction(resampled, 0.0001);
-
-          // Debug: Check audio data before and after processing
-          // Use loops instead of Math.max(...spread) to avoid stack overflow on large arrays
+          // Debug: Check audio data
           let rawMax = 0;
-          for (let i = 0; i < resampled.length; i++) {
-            const v = Math.abs(resampled[i]);
+          let rawNonZero = 0;
+          for (let i = 0; i < channelData.length; i++) {
+            const v = Math.abs(channelData[i]);
             if (v > rawMax) rawMax = v;
-          }
-          let cleanedMax = 0;
-          let cleanedNonZero = 0;
-          for (let i = 0; i < cleanedData.length; i++) {
-            const v = Math.abs(cleanedData[i]);
-            if (v > cleanedMax) cleanedMax = v;
-            if (v > 0.00001) cleanedNonZero++;
-          }
-          let rawNonZeroCount = 0;
-          for (let i = 0; i < resampled.length; i++) {
-            if (Math.abs(resampled[i]) > 0.00001) rawNonZeroCount++;
+            if (v > 0.00001) rawNonZero++;
           }
           console.log("Audio processing debug:", {
-            originalSampleRate: audioBuffer.sampleRate,
-            resampledTo: TARGET_SAMPLE_RATE,
-            resampledLength: resampled.length,
-            rawSamples: Array.from(resampled.slice(0, 5)),
+            sampleRate: audioBuffer.sampleRate,
+            duration: audioBuffer.duration,
+            totalSamples: channelData.length,
+            rawSamples: Array.from(channelData.slice(0, 5)),
             rawMax,
-            rawNonZero: rawNonZeroCount,
-            cleanedMax,
-            cleanedNonZero,
+            rawNonZero,
           });
 
-          onRecordingComplete?.(cleanedData);
+          onRecordingComplete?.(channelData, audioBuffer.sampleRate);
 
           // Final chunk marker
           const finalChunk: AudioChunk = {
@@ -343,7 +318,7 @@ export function useVoiceRecording({
         } catch (error) {
           console.error("Error processing final audio:", error);
           // Fallback to empty audio if processing fails
-          onRecordingComplete?.(new Float32Array(0));
+          onRecordingComplete?.(new Float32Array(0), 0);
         } finally {
           // Close the original audioContext if still open
           if (ctx && ctx.state !== "closed") {

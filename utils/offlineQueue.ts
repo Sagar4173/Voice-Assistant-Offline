@@ -33,11 +33,22 @@ export class OfflineQueue {
     // Load existing queue from localStorage
     this.loadFromStorage();
 
-    // Listen for online/offline events
-    if (typeof window !== "undefined") {
-      window.addEventListener("online", this.processQueue.bind(this));
-      window.addEventListener("offline", this.onOffline.bind(this));
+    // Expire stale queue entries older than 1 hour — they likely have outdated
+    // conversation context and will just waste API quota.
+    const ONE_HOUR = 60 * 60 * 1000;
+    const now = Date.now();
+    const beforeLen = this.queue.length;
+    this.queue = this.queue.filter((r) => now - r.timestamp < ONE_HOUR);
+    if (this.queue.length < beforeLen) {
+      console.log(
+        `Offline Queue: Expired ${beforeLen - this.queue.length} stale request(s)`,
+      );
+      this.saveToStorage();
     }
+
+    // NOTE: Do NOT auto-listen for 'online' here.  Queue processing is
+    // orchestrated by _app.tsx's handleOnline listener to avoid multiple
+    // independent replay triggers that hammer the API and cause 429s.
   }
 
   // Add request to queue

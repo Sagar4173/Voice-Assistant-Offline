@@ -195,7 +195,10 @@ export function useWebWorkers({
 
   // Process audio with STT worker (only when worker is actually responsive)
   const processAudio = useCallback(
-    async (audioData: Float32Array): Promise<string> => {
+    async (
+      audioData: Float32Array,
+      sampleRate: number = 16000,
+    ): Promise<string> => {
       if (!sttWorkerRef.current) {
         throw new Error("STT worker is not available");
       }
@@ -253,7 +256,7 @@ export function useWebWorkers({
           type: "PROCESS_AUDIO",
           payload: {
             audioData,
-            config: { sampleRate: 16000 }, // Audio is pre-resampled to 16kHz by useVoiceRecording
+            config: { sampleRate },
           },
           id: messageId,
         });

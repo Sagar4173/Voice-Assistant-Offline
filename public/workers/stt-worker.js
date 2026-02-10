@@ -270,14 +270,9 @@ async function processAudioChunk(audioData) {
     // Try Whisper processing first
     if (pipeline && Transformers) {
       try {
-        // Resample if necessary (Whisper expects 16kHz)
-        if (MODEL_CONFIG.sampleRate !== 16000) {
-          processedAudio = resampleAudio(
-            processedAudio,
-            MODEL_CONFIG.sampleRate,
-            16000,
-          );
-        }
+        // Transformers.js pipeline handles resampling internally via its
+        // preprocessor (proper sinc‐based resampling, no aliasing).
+        // Just pass the raw audio directly.
 
         // Process with Whisper
         const result = await pipeline(processedAudio, {
@@ -285,6 +280,7 @@ async function processAudioChunk(audioData) {
           return_timestamps: false,
           chunk_length_s: 30,
           stride_length_s: 5,
+          sampling_rate: self.__currentAudioSampleRate || 16000,
         });
 
         transcriptionText = result.text || "";
@@ -513,18 +509,12 @@ self.addEventListener("message", async (event) => {
           throw new Error("No audio data provided");
         }
 
-        // Ensure audio is in the correct format
+        // Store the source sample rate so processAudioChunk can pass it to the
+        // Whisper pipeline (which handles resampling internally).
+        // eslint-disable-next-line no-case-declarations
         let audioData = payload.audioData;
-        if (
-          payload.config &&
-          payload.config.sampleRate !== MODEL_CONFIG.sampleRate
-        ) {
-          audioData = resampleAudio(
-            audioData,
-            payload.config.sampleRate,
-            MODEL_CONFIG.sampleRate,
-          );
-        }
+        self.__currentAudioSampleRate =
+          (payload.config && payload.config.sampleRate) || 16000;
 
         result = await processAudioChunk(audioData);
         self.postMessage({

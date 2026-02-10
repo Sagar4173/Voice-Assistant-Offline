@@ -21,7 +21,10 @@ interface SmartVoiceInputProps {
   disabled?: boolean;
   className?: string;
   /** Worker-based STT processor from useWebWorkers (handles offline Whisper WASM) */
-  sttProcessAudio?: (audioData: Float32Array) => Promise<string>;
+  sttProcessAudio?: (
+    audioData: Float32Array,
+    sampleRate?: number,
+  ) => Promise<string>;
   /** Current STT worker status */
   sttStatus?: string;
 }
@@ -203,9 +206,13 @@ export default function SmartVoiceInput({
   ]);
 
   // Handle fallback recording completion
-  async function handleFallbackComplete(audioData: Float32Array) {
+  async function handleFallbackComplete(
+    audioData: Float32Array,
+    sampleRate: number,
+  ) {
     console.log("handleFallbackComplete: received audio data", {
       length: audioData.length,
+      sampleRate,
       hasData: audioData.length > 0,
       sttStatus,
     });
@@ -213,7 +220,7 @@ export default function SmartVoiceInput({
     setSttError(null);
     try {
       // Process audio data (integrate with existing STT worker)
-      let transcript = await processAudioWithSTT(audioData);
+      let transcript = await processAudioWithSTT(audioData, sampleRate);
       console.log(
         "handleFallbackComplete: STT result:",
         JSON.stringify(transcript),
@@ -285,18 +292,22 @@ export default function SmartVoiceInput({
   // Process recorded audio with STT — sends to Whisper worker (works offline if model loaded)
   // NOTE: Do NOT call recognizeLive() here — user already recorded, starting a new mic
   // session would be confusing UX and fails with the same network error anyway.
-  async function processAudioWithSTT(audioData: Float32Array): Promise<string> {
+  async function processAudioWithSTT(
+    audioData: Float32Array,
+    sampleRate: number = 16000,
+  ): Promise<string> {
     console.log("processAudioWithSTT: starting", {
       hasSttProcessAudio: !!sttProcessAudio,
       sttStatus,
       audioLength: audioData.length,
+      sampleRate,
     });
 
     // 1. Try the Whisper WASM worker if it's ready
     if (sttProcessAudio && sttStatus === "ready") {
       try {
         console.log("processAudioWithSTT: sending to Whisper worker...");
-        const text = await sttProcessAudio(audioData);
+        const text = await sttProcessAudio(audioData, sampleRate);
         console.log(
           "processAudioWithSTT: Whisper result:",
           JSON.stringify(text),
