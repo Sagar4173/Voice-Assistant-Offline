@@ -28,6 +28,9 @@ interface GeminiMessage {
 
 interface GeminiRequest {
   contents: GeminiMessage[];
+  systemInstruction?: {
+    parts: Array<{ text: string }>;
+  };
   generationConfig?: {
     temperature?: number;
     topK?: number;
@@ -95,11 +98,27 @@ export default async function handler(
     // Prepare Gemini API request
     const geminiRequest: GeminiRequest = {
       contents: geminiMessages,
+      systemInstruction: {
+        parts: [
+          {
+            text: `You are a helpful, friendly, and knowledgeable AI voice assistant. Follow these rules:
+
+1. ALWAYS give complete, accurate, and detailed answers. Never cut off mid-sentence.
+2. Answer ANY question the user asks — general knowledge, coding, math, science, history, current events, advice, creative writing, etc.
+3. Use clear formatting: use **bold** for emphasis, bullet points with - for lists, and \`code\` for technical terms.
+4. Keep responses conversational but informative. Aim for 2-4 paragraphs for detailed questions, 1-2 sentences for simple ones.
+5. If the user greets you ("hi", "hello"), respond warmly and ask how you can help.
+6. If you don't know something, say so honestly rather than making up information.
+7. Use numbered lists (1. 2. 3.) for step-by-step instructions.
+8. For code questions, wrap code in triple backticks with the language name.`,
+          },
+        ],
+      },
       generationConfig: {
         temperature: 0.7,
         topK: 40,
         topP: 0.95,
-        maxOutputTokens: 150, // Keep responses concise for voice
+        maxOutputTokens: 2048,
       },
     };
 

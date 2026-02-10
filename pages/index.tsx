@@ -50,6 +50,45 @@ export default function Home() {
   const messageIdCounter = useRef(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
+  // Persist messages to localStorage
+  const STORAGE_KEY = "voice-assistant-messages";
+
+  // Load messages from localStorage on mount (client-side only)
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) {
+        const parsed: ConversationMessage[] = JSON.parse(saved);
+        if (Array.isArray(parsed) && parsed.length > 0) {
+          setMessages(parsed);
+          // Set counter past existing IDs to avoid collisions
+          const maxId = parsed.reduce((max, m) => {
+            const num = parseInt(m.id.replace("msg-", ""), 10);
+            return isNaN(num) ? max : Math.max(max, num);
+          }, 0);
+          messageIdCounter.current = maxId;
+        }
+      }
+    } catch (e) {
+      console.warn("Failed to load saved messages:", e);
+    }
+  }, []);
+
+  // Save messages to localStorage whenever they change
+  useEffect(() => {
+    try {
+      if (messages.length > 0) {
+        // Keep last 50 messages to avoid storage bloat
+        const toSave = messages.slice(-50);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
+      } else {
+        localStorage.removeItem(STORAGE_KEY);
+      }
+    } catch (e) {
+      console.warn("Failed to save messages:", e);
+    }
+  }, [messages]);
+
   const {
     status: workerStatus,
     processAudio,
