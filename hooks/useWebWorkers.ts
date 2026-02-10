@@ -300,6 +300,11 @@ export function useWebWorkers({
     [],
   );
 
+  // Stop any in-progress speech synthesis
+  const stopSpeaking = useCallback(() => {
+    ttsEngine.stop();
+  }, []);
+
   // Restart workers if they fail
   const restartWorkers = useCallback(async () => {
     // Terminate existing workers
@@ -364,6 +369,7 @@ export function useWebWorkers({
     initializeWorkers: initializeWorkersOnce,
     processAudio,
     synthesizeSpeech,
+    stopSpeaking,
     restartWorkers,
 
     // Utilities

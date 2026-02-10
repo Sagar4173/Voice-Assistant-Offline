@@ -13,6 +13,10 @@ import {
   Brain,
   Sparkles,
   ArrowRight,
+  Square,
+  Activity,
+  ChevronRight,
+  ChevronLeft,
 } from "lucide-react";
 import SmartVoiceInput from "@/components/SmartVoiceInput";
 import ClientOnly from "@/components/ClientOnly";
@@ -31,6 +35,8 @@ import AccessibilityEnhancement from "@/components/AccessibilityEnhancement";
 import SettingsPanel from "@/components/SettingsPanel";
 import OnboardingExperience from "@/components/OnboardingExperience";
 import OfflineIndicator from "@/components/OfflineIndicator";
+import PerformanceMetricsComponent from "@/components/PerformanceMetrics";
+import { useUserPreferences } from "@/hooks/useUserPreferences";
 
 export default function Home() {
   const [messages, setMessages] = useState<ConversationMessage[]>([]);
@@ -45,6 +51,7 @@ export default function Home() {
 
   const [showSettings, setShowSettings] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
+  const [showMetrics, setShowMetrics] = useState(false);
 
   // Use a ref for message ID counter to avoid hydration issues
   const messageIdCounter = useRef(0);
@@ -93,6 +100,7 @@ export default function Home() {
     status: workerStatus,
     processAudio,
     synthesizeSpeech,
+    stopSpeaking,
     areWorkersReady,
     error: workerError,
   } = useWebWorkers({
@@ -100,6 +108,13 @@ export default function Home() {
   });
 
   const { isOnline, processQueue } = useOfflineStatus();
+  const { preferences } = useUserPreferences();
+
+  // Stop speaking and reset state
+  const handleStopSpeaking = useCallback(() => {
+    stopSpeaking();
+    setIsSpeaking(false);
+  }, [stopSpeaking]);
 
   // Add a message to the conversation
   const addMessage = useCallback(
@@ -242,7 +257,9 @@ export default function Home() {
         performanceTracker.startTimer("tts-processing");
 
         try {
-          await synthesizeSpeech(responseText);
+          await synthesizeSpeech(responseText, {
+            volume: preferences.voiceVolume,
+          });
           const ttsLatency = performanceTracker.endTimer("tts-processing");
 
           // Audio is played directly by the TTS engine (Web Speech API)
@@ -852,12 +869,24 @@ export default function Home() {
                           <span>{isOnline ? "Online" : "Offline"}</span>
                         </div>
                         {metrics && (
-                          <div className="hidden sm:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs text-gray-400 bg-dark-800/40 border border-dark-600/30">
-                            <Zap className="w-3 h-3 text-neon-green" />
+                          <button
+                            onClick={() => setShowMetrics(!showMetrics)}
+                            className={`hidden sm:flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium backdrop-blur-sm border transition-all duration-200 ${
+                              showMetrics
+                                ? "bg-neon-green/15 border-neon-green/40 text-neon-green"
+                                : "text-gray-400 bg-dark-800/40 border-dark-600/30 hover:border-neon-green/30 hover:text-neon-green"
+                            }`}
+                            title={
+                              showMetrics
+                                ? "Hide metrics"
+                                : "Show performance metrics"
+                            }
+                          >
+                            <Activity className="w-3 h-3" />
                             <span className="font-mono">
                               {Math.round(metrics.totalLatency)}ms
                             </span>
-                          </div>
+                          </button>
                         )}
                         <button
                           onClick={clearConversation}
@@ -897,83 +926,126 @@ export default function Home() {
                     )}
                   </ClientOnly>
 
-                  {/* Main conversation area — fills available space */}
-                  <div className="relative overflow-hidden flex-1 min-h-0 mb-3 rounded-2xl border border-dark-600/30 bg-dark-900/40 backdrop-blur-sm shadow-xl">
-                    <div className="absolute inset-0 bg-gradient-to-b from-neon-blue/[0.03] via-transparent to-neon-purple/[0.03]"></div>
+                  {/* Conversation + Metrics row */}
+                  <div className="flex gap-3 flex-1 min-h-0 mb-3">
+                    {/* Main conversation area — fills available space */}
+                    <div className="relative overflow-hidden flex-1 min-h-0 rounded-2xl border border-dark-600/30 bg-dark-900/40 backdrop-blur-sm shadow-xl">
+                      <div className="absolute inset-0 bg-gradient-to-b from-neon-blue/[0.03] via-transparent to-neon-purple/[0.03]"></div>
 
-                    <div className="relative z-10 h-full flex flex-col">
-                      {/* Messages — fills available space */}
-                      <div
-                        className="space-y-1 overflow-y-auto scrollbar-thin scrollbar-thumb-neon-blue/20 scrollbar-track-transparent px-4 py-4 flex-1"
-                        ref={messagesEndRef}
-                      >
-                        {messages.map((message, index) => (
-                          <EnhancedMessage
-                            key={message.id}
-                            message={message}
-                            onPlayAudio={async (text: string) => {
-                              try {
-                                setIsSpeaking(true);
-                                await synthesizeSpeech(text);
-                              } catch (error) {
-                                console.error("Audio playback failed:", error);
-                              } finally {
-                                setIsSpeaking(false);
-                              }
-                            }}
-                            onDelete={(id: string) => {
-                              setMessages((prev) =>
-                                prev.filter((m) => m.id !== id),
-                              );
-                            }}
-                            isPlaying={isSpeaking}
-                            className={`animate-fade-in msg-delay-${index % 16}`}
-                          />
-                        ))}
+                      <div className="relative z-10 h-full flex flex-col">
+                        {/* Messages — fills available space */}
+                        <div
+                          className="space-y-1 overflow-y-auto scrollbar-thin scrollbar-thumb-neon-blue/20 scrollbar-track-transparent px-4 py-4 flex-1"
+                          ref={messagesEndRef}
+                        >
+                          {messages.map((message, index) => (
+                            <EnhancedMessage
+                              key={message.id}
+                              message={message}
+                              onPlayAudio={async (text: string) => {
+                                try {
+                                  setIsSpeaking(true);
+                                  await synthesizeSpeech(text, {
+                                    volume: preferences.voiceVolume,
+                                  });
+                                } catch (error) {
+                                  console.error(
+                                    "Audio playback failed:",
+                                    error,
+                                  );
+                                } finally {
+                                  setIsSpeaking(false);
+                                }
+                              }}
+                              onDelete={(id: string) => {
+                                setMessages((prev) =>
+                                  prev.filter((m) => m.id !== id),
+                                );
+                              }}
+                              isPlaying={isSpeaking}
+                              className={`animate-fade-in msg-delay-${index % 16}`}
+                            />
+                          ))}
 
-                        {/* Typing indicator when processing */}
-                        {isProcessing && (
-                          <div className="flex justify-start">
-                            <div className="flex items-start space-x-3 max-w-[85%] lg:max-w-[70%]">
-                              <div className="w-10 h-10 rounded-2xl bg-gradient-to-r from-neon-green to-neon-blue flex items-center justify-center shadow-lg flex-shrink-0">
-                                <Brain className="w-5 h-5 text-white" />
-                              </div>
-                              <div className="ml-3 p-4 rounded-2xl rounded-tl-sm bg-dark-800/60 border border-dark-600/50 backdrop-blur-sm">
-                                <p className="text-xs text-gray-400 mb-1.5">
-                                  Thinking...
-                                </p>
-                                <div className="flex space-x-1.5">
-                                  <div
-                                    className="w-2.5 h-2.5 bg-neon-blue rounded-full animate-bounce"
-                                    style={{ animationDelay: "0ms" }}
-                                  />
-                                  <div
-                                    className="w-2.5 h-2.5 bg-neon-purple rounded-full animate-bounce"
-                                    style={{ animationDelay: "200ms" }}
-                                  />
-                                  <div
-                                    className="w-2.5 h-2.5 bg-neon-green rounded-full animate-bounce"
-                                    style={{ animationDelay: "400ms" }}
-                                  />
+                          {/* Typing indicator when processing */}
+                          {isProcessing && (
+                            <div className="flex justify-start">
+                              <div className="flex items-start space-x-3 max-w-[85%] lg:max-w-[70%]">
+                                <div className="w-10 h-10 rounded-2xl bg-gradient-to-r from-neon-green to-neon-blue flex items-center justify-center shadow-lg flex-shrink-0">
+                                  <Brain className="w-5 h-5 text-white" />
+                                </div>
+                                <div className="ml-3 p-4 rounded-2xl rounded-tl-sm bg-dark-800/60 border border-dark-600/50 backdrop-blur-sm">
+                                  <p className="text-xs text-gray-400 mb-1.5">
+                                    Thinking...
+                                  </p>
+                                  <div className="flex space-x-1.5">
+                                    <div
+                                      className="w-2.5 h-2.5 bg-neon-blue rounded-full animate-bounce"
+                                      style={{ animationDelay: "0ms" }}
+                                    />
+                                    <div
+                                      className="w-2.5 h-2.5 bg-neon-purple rounded-full animate-bounce"
+                                      style={{ animationDelay: "200ms" }}
+                                    />
+                                    <div
+                                      className="w-2.5 h-2.5 bg-neon-green rounded-full animate-bounce"
+                                      style={{ animationDelay: "400ms" }}
+                                    />
+                                  </div>
                                 </div>
                               </div>
                             </div>
-                          </div>
-                        )}
+                          )}
 
-                        {/* Speaking indicator */}
-                        {isSpeaking && !isProcessing && (
-                          <div className="flex justify-start">
-                            <div className="flex items-center space-x-3 px-4 py-2.5 bg-neon-purple/10 rounded-xl border border-neon-purple/20 backdrop-blur-sm">
-                              <Volume2 className="w-4 h-4 text-neon-purple animate-pulse" />
-                              <span className="text-sm text-neon-purple font-medium">
-                                Speaking response...
-                              </span>
+                          {/* Speaking indicator with stop button */}
+                          {isSpeaking && !isProcessing && (
+                            <div className="flex justify-start">
+                              <div className="flex items-center space-x-3 px-4 py-2.5 bg-neon-purple/10 rounded-xl border border-neon-purple/20 backdrop-blur-sm">
+                                <Volume2 className="w-4 h-4 text-neon-purple animate-pulse" />
+                                <span className="text-sm text-neon-purple font-medium">
+                                  Speaking response...
+                                </span>
+                                <button
+                                  onClick={handleStopSpeaking}
+                                  className="flex items-center space-x-1.5 px-3 py-1.5 bg-red-500/20 hover:bg-red-500/40 border border-red-500/30 rounded-lg text-red-400 hover:text-red-300 transition-all duration-200 text-xs font-medium"
+                                  title="Stop speaking"
+                                >
+                                  <Square className="w-3 h-3 fill-current" />
+                                  <span>Stop</span>
+                                </button>
+                              </div>
                             </div>
-                          </div>
-                        )}
+                          )}
+                        </div>
                       </div>
                     </div>
+
+                    {/* Performance Metrics Panel — collapsible sidebar */}
+                    {showMetrics && metrics && (
+                      <div className="hidden sm:block w-72 flex-shrink-0 rounded-2xl border border-dark-600/30 bg-dark-900/60 backdrop-blur-sm shadow-xl overflow-y-auto animate-slide-up">
+                        <div className="p-4">
+                          <div className="flex items-center justify-between mb-3">
+                            <div className="flex items-center space-x-2">
+                              <Activity className="w-4 h-4 text-neon-green" />
+                              <h3 className="text-sm font-semibold text-white">
+                                Performance
+                              </h3>
+                            </div>
+                            <button
+                              onClick={() => setShowMetrics(false)}
+                              className="p-1 rounded-lg hover:bg-dark-600/50 text-gray-400 hover:text-white transition-colors"
+                              title="Close metrics"
+                            >
+                              <ChevronRight className="w-4 h-4" />
+                            </button>
+                          </div>
+                          <PerformanceMetricsComponent
+                            metrics={metrics}
+                            averageMetrics={averageMetrics}
+                          />
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   {/* Persistent input bar — text + mic + send */}
@@ -1000,6 +1072,16 @@ export default function Home() {
                             className="flex-1 bg-transparent text-white placeholder-gray-500 focus:outline-none py-2 text-base"
                           />
                           <div className="flex items-center space-x-2 ml-2">
+                            {/* Stop speaking button in input bar */}
+                            {isSpeaking && (
+                              <button
+                                onClick={handleStopSpeaking}
+                                className="p-2.5 bg-red-500/20 hover:bg-red-500/30 border border-red-500/30 rounded-xl text-red-400 hover:text-red-300 transition-all duration-200"
+                                title="Stop speaking"
+                              >
+                                <Square className="w-4 h-4 fill-current" />
+                              </button>
+                            )}
                             {/* Compact mic button */}
                             <ClientOnly fallback={null}>
                               <SmartVoiceInput
