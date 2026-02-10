@@ -17,7 +17,7 @@ console.warn = function (...args) {
 };
 
 console.log(
-  "STT Worker: Script starting to load... v2025-08-01-fix-timeout-v3"
+  "STT Worker: Script starting to load... v2025-08-01-fix-timeout-v3",
 );
 
 // Immediate test to ensure worker is responsive
@@ -68,9 +68,21 @@ async function initialize(modelPath) {
         await performInitialization(modelPath);
         usingFallbackMode = false;
         console.log("STT Worker: Background model loading successful");
+
+        // Notify the main thread so it can update status to "ready"
+        self.postMessage({
+          type: "MODEL_LOADED",
+          payload: {
+            success: true,
+            model: MODEL_CONFIG.model,
+            engine: "whisper-wasm",
+            sampleRate: MODEL_CONFIG.sampleRate,
+          },
+        });
       } catch (error) {
         console.log(
-          "STT Worker: Background model loading failed, staying in fallback mode"
+          "STT Worker: Background model loading failed, staying in fallback mode:",
+          error.message,
         );
       }
     }, 100);
@@ -105,14 +117,14 @@ async function performInitialization(modelPath) {
         // Fallback to using eval with fetch (for Web Workers)
         try {
           const response = await fetch(
-            "https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2/dist/transformers.min.js"
+            "https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2/dist/transformers.min.js",
           );
           const code = await response.text();
           eval(code);
           Transformers = self.Transformers;
         } catch (cdnError) {
           console.log(
-            "STT Worker: CDN failed, using Web Speech API fallback..."
+            "STT Worker: CDN failed, using Web Speech API fallback...",
           );
           // Throw to go to fallback mode
           throw new Error("Transformers.js not available");
@@ -139,7 +151,7 @@ async function performInitialization(modelPath) {
       {
         dtype: MODEL_CONFIG.dtype,
         device: "wasm",
-      }
+      },
     );
 
     modelLoaded = true;
@@ -156,7 +168,7 @@ async function performInitialization(modelPath) {
   } catch (error) {
     console.log(
       "STT Worker: Transformers initialization failed:",
-      error.message
+      error.message,
     );
     throw error; // Re-throw to be caught by the race condition
   }
@@ -225,7 +237,7 @@ async function processAudioChunk(audioData) {
     } else {
       console.error("STT Worker: Unrecognized audio data format:", audioData);
       throw new Error(
-        "Invalid audio data format - expected Float32Array or compatible format"
+        "Invalid audio data format - expected Float32Array or compatible format",
       );
     }
 
@@ -238,7 +250,7 @@ async function processAudioChunk(audioData) {
     if (audioLevel < 0.00001) {
       console.log(
         "STT Worker: Audio level too low, treating as silence:",
-        audioLevel
+        audioLevel,
       );
       return {
         text: "",
@@ -263,7 +275,7 @@ async function processAudioChunk(audioData) {
           processedAudio = resampleAudio(
             processedAudio,
             MODEL_CONFIG.sampleRate,
-            16000
+            16000,
           );
         }
 
@@ -282,7 +294,7 @@ async function processAudioChunk(audioData) {
       } catch (whisperError) {
         console.warn(
           "STT Worker: Whisper processing failed, using fallback:",
-          whisperError
+          whisperError,
         );
         // Use intelligent fallback
         transcriptionText = generateIntelligentFallback(audioLevel);
@@ -292,7 +304,7 @@ async function processAudioChunk(audioData) {
       // Use intelligent fallback for any detected audio
       console.log(
         "STT Worker: Using intelligent fallback for audio level:",
-        audioLevel
+        audioLevel,
       );
       transcriptionText = generateIntelligentFallback(audioLevel);
       confidence = Math.min(0.7, audioLevel * 1000); // Scale confidence based on audio level
@@ -468,26 +480,28 @@ self.addEventListener("message", async (event) => {
 
         console.log(
           "STT Worker: Posting immediate response:",
-          immediateResponse
+          immediateResponse,
         );
         self.postMessage(immediateResponse);
         console.log("STT Worker: Immediate response sent for ID:", id);
 
         // Background initialization (non-blocking)
+        // Note: initialize() already handles background model loading
+        // and will send MODEL_LOADED when done, so we don't duplicate here.
         setTimeout(() => {
           console.log("STT Worker: Starting background initialization");
           initialize(payload.modelPath)
             .then((initResult) => {
               console.log(
                 "STT Worker: Background initialization completed:",
-                initResult
+                initResult,
               );
               isInitialized = true;
             })
             .catch((error) => {
               console.warn(
                 "STT Worker: Background initialization failed:",
-                error
+                error,
               );
             });
         }, 10);
@@ -508,7 +522,7 @@ self.addEventListener("message", async (event) => {
           audioData = resampleAudio(
             audioData,
             payload.config.sampleRate,
-            MODEL_CONFIG.sampleRate
+            MODEL_CONFIG.sampleRate,
           );
         }
 
@@ -558,7 +572,7 @@ self.addEventListener("error", (event) => {
     event.error,
     event.message,
     event.filename,
-    event.lineno
+    event.lineno,
   );
   self.postMessage({
     type: "ERROR",

@@ -164,6 +164,29 @@ export function useWebWorkers({
     initializeWorkersOnce().catch(console.error);
   }, [initializeWorkersOnce]);
 
+  // Listen for MODEL_LOADED from the STT worker — this fires when the
+  // Whisper model finishes downloading/loading in the background
+  // (which happens AFTER the init timeout, so status is "fallback").
+  useEffect(() => {
+    const worker = sttWorkerRef.current;
+    if (!worker) return;
+
+    const handleModelLoaded = (event: MessageEvent) => {
+      if (event.data?.type === "MODEL_LOADED") {
+        console.log(
+          "useWebWorkers: STT model loaded in background, upgrading status to ready",
+          event.data.payload,
+        );
+        setStatus((prev) => ({ ...prev, stt: "ready" }));
+      }
+    };
+
+    worker.addEventListener("message", handleModelLoaded);
+    return () => {
+      worker.removeEventListener("message", handleModelLoaded);
+    };
+  }, [status.stt]); // Re-attach whenever stt status changes (worker may be created late)
+
   // Re-check capabilities if they change
   useEffect(() => {
     const newCapabilities = getWorkerCapabilities();
