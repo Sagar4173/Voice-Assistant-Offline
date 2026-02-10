@@ -50,12 +50,14 @@ export default function Home() {
   const [averageMetrics, setAverageMetrics] =
     useState<IPerformanceMetrics | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [textInput, setTextInput] = useState("");
 
   const [showSettings, setShowSettings] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
 
   // Use a ref for message ID counter to avoid hydration issues
   const messageIdCounter = useRef(0);
+  const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const {
     status: workerStatus,
@@ -353,6 +355,14 @@ export default function Home() {
     setMetrics(null);
     setAverageMetrics(null);
   }, []);
+
+  // Auto-scroll to bottom when new messages arrive
+  useEffect(() => {
+    if (messagesEndRef.current) {
+      const container = messagesEndRef.current;
+      container.scrollTop = container.scrollHeight;
+    }
+  }, [messages, isProcessing]);
 
   // Check if user has completed onboarding
   useEffect(() => {
@@ -655,6 +665,39 @@ export default function Home() {
                     </ClientOnly>
                   </div>
 
+                  {/* Or type directly — welcome CTA */}
+                  <div className="mb-12">
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const val = textInput.trim();
+                        if (val) {
+                          setTextInput("");
+                          handleTranscript(val);
+                        }
+                      }}
+                      className="max-w-2xl mx-auto"
+                    >
+                      <div className="relative group">
+                        <input
+                          type="text"
+                          value={textInput}
+                          onChange={(e) => setTextInput(e.target.value)}
+                          placeholder="Or type a message here..."
+                          disabled={isProcessing}
+                          className="w-full px-5 py-4 bg-dark-800/60 backdrop-blur-xl border border-dark-600/50 rounded-2xl text-white placeholder-gray-500 focus:outline-none focus:border-neon-blue/50 focus:ring-2 focus:ring-neon-blue/20 transition-all duration-300 pr-14 text-base"
+                        />
+                        <button
+                          type="submit"
+                          disabled={isProcessing || !textInput.trim()}
+                          className="absolute right-2 top-1/2 -translate-y-1/2 p-2.5 bg-gradient-to-r from-neon-blue to-neon-purple rounded-xl text-white disabled:opacity-30 hover:scale-105 transition-all duration-200 shadow-lg disabled:hover:scale-100"
+                        >
+                          <ArrowRight className="w-5 h-5" />
+                        </button>
+                      </div>
+                    </form>
+                  </div>
+
                   {/* Feature Highlights Grid */}
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
                     <div className="card-gradient text-center p-6 hover-lift">
@@ -748,772 +791,322 @@ export default function Home() {
                   </div>
                 </div>
               ) : (
-                /* Conversation Mode Layout - Split View */
-                <div className="grid grid-cols-1 lg:grid-cols-5 gap-4 sm:gap-6 lg:gap-8">
-                  {/* Enhanced Main Chat Area */}
-                  <div className="lg:col-span-3 space-y-6 sm:space-y-8">
-                    {/* Smart Voice Input - Unified Experience */}
-                    <ClientOnly
-                      fallback={
-                        <div className="card animate-pulse">
-                          <div className="space-y-4">
-                            <div className="h-6 bg-dark-700 rounded w-1/3"></div>
-                            <div className="h-32 bg-dark-700 rounded"></div>
-                          </div>
-                        </div>
-                      }
-                    >
-                      <SmartVoiceInput
-                        onTranscription={(transcript: string) => {
-                          setCurrentTranscript(transcript);
-                          if (transcript.trim()) {
-                            handleTranscript(transcript);
-                          }
-                        }}
-                        onError={(error) => setError(error.message)}
-                        isProcessing={isProcessing}
-                        disabled={isSpeaking}
-                        sttProcessAudio={processAudio}
-                        sttStatus={workerStatus.stt}
-                      />
-                    </ClientOnly>
+                /* ========================================================
+                   CONVERSATION MODE — Chat-focused full-width layout
+                   ======================================================== */
+                <div className="max-w-5xl mx-auto">
+                  {/* Compact top bar: voice input + status indicators */}
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 mb-4">
+                    {/* Compact Voice Input */}
+                    <div className="flex-1 min-w-0">
+                      <ClientOnly
+                        fallback={
+                          <div className="h-14 bg-dark-800/40 rounded-2xl animate-pulse" />
+                        }
+                      >
+                        <SmartVoiceInput
+                          onTranscription={(transcript: string) => {
+                            setCurrentTranscript(transcript);
+                            if (transcript.trim()) {
+                              handleTranscript(transcript);
+                            }
+                          }}
+                          onError={(error) => setError(error.message)}
+                          isProcessing={isProcessing}
+                          disabled={isSpeaking}
+                          sttProcessAudio={processAudio}
+                          sttStatus={workerStatus.stt}
+                        />
+                      </ClientOnly>
+                    </div>
 
-                    {/* Enhanced Status Section */}
+                    {/* Compact status pills */}
                     <ClientOnly fallback={null}>
-                      {(isProcessing ||
-                        isSpeaking ||
-                        currentTranscript ||
-                        error) && (
-                        <div className="card-gradient animate-slide-up relative overflow-hidden">
-                          <div className="absolute inset-0 bg-gradient-to-r from-neon-blue/5 via-transparent to-neon-purple/5"></div>
-
-                          <div className="relative z-10">
-                            <h3 className="text-xl font-semibold text-white mb-6">
-                              Processing Status
-                            </h3>
-
-                            <div className="space-y-6">
-                              {isProcessing && (
-                                <EnhancedLoading
-                                  message="Processing your request"
-                                  type="processing"
-                                  className="py-8"
-                                />
-                              )}
-
-                              {isSpeaking && (
-                                <EnhancedLoading
-                                  message="Speaking response"
-                                  type="speaking"
-                                  className="py-8"
-                                />
-                              )}
-
-                              {currentTranscript && (
-                                <div className="p-4 bg-neon-purple/10 backdrop-blur-sm rounded-xl border border-neon-purple/30">
-                                  <div className="flex items-center space-x-2 mb-2">
-                                    <div className="w-6 h-6 bg-neon-purple rounded-full flex items-center justify-center shadow-neon-purple">
-                                      <span className="text-white text-xs font-bold">
-                                        T
-                                      </span>
-                                    </div>
-                                    <p className="text-sm font-medium text-neon-purple">
-                                      Live Transcript
-                                    </p>
-                                  </div>
-                                  <div className="text-sm text-gray-300 bg-dark-800/40 backdrop-blur-sm p-3 rounded-lg border border-dark-600/30">
-                                    "{currentTranscript}"
-                                  </div>
-                                </div>
-                              )}
-
-                              {error && (
-                                <div className="p-4 bg-red-500/10 backdrop-blur-sm rounded-xl border border-red-500/30">
-                                  <div className="flex items-center space-x-3">
-                                    <div className="w-8 h-8 bg-red-500 rounded-full flex items-center justify-center shadow-lg">
-                                      <ClientOnly
-                                        fallback={<div className="w-4 h-4" />}
-                                      >
-                                        <VolumeX className="w-4 h-4 text-white" />
-                                      </ClientOnly>
-                                    </div>
-                                    <div>
-                                      <p className="font-medium text-red-400">
-                                        Error
-                                      </p>
-                                      <p className="text-sm text-gray-400">
-                                        {error}
-                                      </p>
-                                    </div>
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          </div>
+                      <div className="flex items-center gap-2 flex-shrink-0">
+                        <div
+                          className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-medium backdrop-blur-sm border ${
+                            workerStatus.stt === "ready"
+                              ? "bg-neon-green/10 border-neon-green/30 text-neon-green"
+                              : "bg-neon-yellow/10 border-neon-yellow/30 text-neon-yellow"
+                          }`}
+                        >
+                          <div
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              workerStatus.stt === "ready"
+                                ? "bg-neon-green"
+                                : "bg-neon-yellow animate-pulse"
+                            }`}
+                          />
+                          <span>STT</span>
                         </div>
-                      )}
+                        <div
+                          className={`flex items-center space-x-1.5 px-3 py-2 rounded-xl text-xs font-medium backdrop-blur-sm border ${
+                            isOnline
+                              ? "bg-neon-green/10 border-neon-green/30 text-neon-green"
+                              : "bg-red-500/10 border-red-500/30 text-red-400"
+                          }`}
+                        >
+                          <div
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              isOnline ? "bg-neon-green" : "bg-red-500"
+                            }`}
+                          />
+                          <span>{isOnline ? "Online" : "Offline"}</span>
+                        </div>
+                        <button
+                          onClick={() => setShowSettings(true)}
+                          className="p-2 rounded-xl bg-dark-800/40 border border-dark-600/30 text-gray-400 hover:text-neon-blue hover:border-neon-blue/30 transition-all duration-200"
+                          title="Settings"
+                        >
+                          <Settings className="w-4 h-4" />
+                        </button>
+                      </div>
                     </ClientOnly>
+                  </div>
 
-                    {/* Enhanced Conversation Area */}
-                    <div className="card-gradient relative overflow-hidden">
-                      <div className="absolute inset-0 bg-gradient-to-r from-neon-blue/5 via-transparent to-neon-purple/5"></div>
-
-                      <div className="relative z-10">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between mb-4 sm:mb-6 gap-3">
-                          <div className="flex items-center space-x-3 min-w-0 flex-1">
-                            <div className="w-8 h-8 sm:w-10 sm:h-10 bg-gradient-to-r from-neon-blue to-neon-purple rounded-xl flex items-center justify-center shadow-lg flex-shrink-0">
-                              <ClientOnly
-                                fallback={
-                                  <div className="w-4 h-4 sm:w-6 sm:h-6" />
-                                }
-                              >
-                                <MessageSquare className="w-4 h-4 sm:w-6 sm:h-6 text-white" />
-                              </ClientOnly>
+                  {/* Inline processing feedback — shows above messages */}
+                  <ClientOnly fallback={null}>
+                    {(isProcessing || isSpeaking) && (
+                      <div className="mb-4 animate-slide-up">
+                        <div className="flex items-center space-x-3 px-4 py-3 bg-gradient-to-r from-neon-blue/10 via-neon-purple/10 to-neon-blue/10 rounded-2xl border border-neon-blue/20 backdrop-blur-sm">
+                          <div className="relative flex-shrink-0">
+                            <div className="w-8 h-8 rounded-full bg-gradient-to-r from-neon-blue to-neon-purple flex items-center justify-center">
+                              {isProcessing ? (
+                                <Brain className="w-4 h-4 text-white animate-pulse" />
+                              ) : (
+                                <Volume2 className="w-4 h-4 text-white" />
+                              )}
                             </div>
-                            <div className="min-w-0 flex-1">
-                              <h3 className="text-lg sm:text-xl font-semibold text-white truncate">
-                                Conversation
-                              </h3>
-                              <p className="text-xs sm:text-sm text-gray-400">
-                                AI-powered voice interactions
-                              </p>
+                            <div className="absolute inset-0 rounded-full bg-gradient-to-r from-neon-blue to-neon-purple animate-ping opacity-20" />
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm font-medium text-white">
+                              {isProcessing
+                                ? "Thinking..."
+                                : "Speaking response..."}
+                            </p>
+                            <div className="flex space-x-1 mt-1">
+                              <div
+                                className="w-2 h-2 bg-neon-blue rounded-full animate-bounce"
+                                style={{ animationDelay: "0ms" }}
+                              />
+                              <div
+                                className="w-2 h-2 bg-neon-purple rounded-full animate-bounce"
+                                style={{ animationDelay: "150ms" }}
+                              />
+                              <div
+                                className="w-2 h-2 bg-neon-green rounded-full animate-bounce"
+                                style={{ animationDelay: "300ms" }}
+                              />
                             </div>
                           </div>
-                          {messages.length > 0 && (
-                            <div className="flex items-center space-x-2 flex-shrink-0">
-                              <div className="text-xs sm:text-sm text-gray-400 bg-dark-800/40 backdrop-blur-sm px-3 py-1 rounded-full border border-dark-600/30">
-                                {messages.length} message
-                                {messages.length !== 1 ? "s" : ""}
-                              </div>
-                              <button
-                                onClick={clearConversation}
-                                className="p-2 rounded-lg bg-dark-800/40 border border-dark-600/30 text-gray-400 hover:text-red-400 hover:border-red-500/30 transition-all duration-200"
-                                title="Clear conversation"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                              <button
-                                onClick={() => setShowSettings(true)}
-                                className="p-2 rounded-lg bg-dark-800/40 border border-dark-600/30 text-gray-400 hover:text-neon-blue hover:border-neon-blue/30 transition-all duration-200"
-                                title="Settings"
-                              >
-                                <Settings className="w-4 h-4" />
-                              </button>
+                          {currentTranscript && (
+                            <div className="hidden sm:block text-xs text-gray-400 max-w-[200px] truncate bg-dark-800/40 px-3 py-1.5 rounded-lg border border-dark-600/30">
+                              &ldquo;{currentTranscript}&rdquo;
                             </div>
                           )}
                         </div>
+                      </div>
+                    )}
+                  </ClientOnly>
 
-                        {messages.length === 0 ? (
-                          <div className="text-center py-8 sm:py-16">
-                            <div className="relative">
-                              <ClientOnly
-                                fallback={
-                                  <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto mb-6 bg-dark-700 rounded-full animate-pulse" />
-                                }
-                              >
-                                <div className="relative mx-auto mb-6 sm:mb-8">
-                                  {/* Main icon */}
-                                  <div className="w-16 h-16 sm:w-20 sm:h-20 mx-auto bg-gradient-to-r from-neon-blue to-neon-purple rounded-full flex items-center justify-center shadow-xl animate-float">
-                                    <MessageSquare className="w-8 h-8 sm:w-10 sm:h-10 text-white" />
-                                    <div className="absolute inset-0 bg-gradient-to-r from-neon-blue to-neon-purple rounded-full animate-ping opacity-20"></div>
-                                  </div>
-                                  {/* Floating dots */}
-                                  <div className="absolute -top-2 -left-2 sm:-top-3 sm:-left-3 w-3 h-3 sm:w-4 sm:h-4 bg-gradient-to-r from-neon-yellow to-neon-orange rounded-full animate-bounce shadow-lg"></div>
-                                  <div className="absolute -bottom-2 -right-2 sm:-bottom-3 sm:-right-3 w-3 h-3 sm:w-4 sm:h-4 bg-gradient-to-r from-neon-green to-neon-blue rounded-full animate-bounce animate-delay-2 shadow-lg"></div>
-                                  <div className="absolute top-1/2 -right-4 sm:-right-6 w-2 h-2 sm:w-3 sm:h-3 bg-gradient-to-r from-neon-purple to-neon-pink rounded-full animate-bounce animate-delay-4 shadow-lg"></div>
-                                </div>
-                              </ClientOnly>
-                            </div>
-
-                            <div className="mb-4 sm:mb-6">
-                              <h4 className="text-xl sm:text-2xl font-bold text-gradient mb-2 sm:mb-3 font-cyber px-2">
-                                Ready for Conversation!
-                              </h4>
-                              <p className="text-gray-400 text-sm sm:text-lg leading-relaxed max-w-md mx-auto px-4">
-                                Your AI assistant is ready to chat. Use the
-                                voice input above to start an intelligent
-                                conversation.
-                              </p>
-                            </div>
-
-                            {/* Feature highlights */}
-                            <div className="grid grid-cols-1 xs:grid-cols-3 gap-3 sm:gap-4 mt-6 sm:mt-8 max-w-2xl mx-auto px-4">
-                              <div className="feature-card p-3 sm:p-4 bg-gradient-to-br from-neon-green/10 to-neon-blue/10 rounded-xl border border-neon-green/30 backdrop-blur-sm hover:bg-neon-green/20 transition-all duration-300">
-                                <div className="w-8 h-8 sm:w-12 sm:h-12 bg-gradient-to-r from-neon-green to-neon-blue rounded-lg flex items-center justify-center mx-auto mb-2 sm:mb-3 shadow-lg">
-                                  <Shield className="w-4 h-4 sm:w-6 sm:h-6 text-white" />
-                                </div>
-                                <h5 className="font-semibold text-neon-green mb-1 text-xs sm:text-sm">
-                                  Privacy First
-                                </h5>
-                                <p className="text-xs text-gray-400">
-                                  Local processing
-                                </p>
-                              </div>
-
-                              <div className="feature-card p-3 sm:p-4 bg-gradient-to-br from-neon-blue/10 to-neon-purple/10 rounded-xl border border-neon-blue/30 backdrop-blur-sm hover:bg-neon-blue/20 transition-all duration-300">
-                                <div className="w-8 h-8 sm:w-12 sm:h-12 bg-gradient-to-r from-neon-blue to-neon-purple rounded-lg flex items-center justify-center mx-auto mb-2 sm:mb-3 shadow-lg">
-                                  <Zap className="w-4 h-4 sm:w-6 sm:h-6 text-white" />
-                                </div>
-                                <h5 className="font-semibold text-neon-blue mb-1 text-xs sm:text-sm">
-                                  Lightning Fast
-                                </h5>
-                                <p className="text-xs text-gray-400">
-                                  Real-time responses
-                                </p>
-                              </div>
-
-                              <div className="feature-card p-3 sm:p-4 bg-gradient-to-br from-neon-purple/10 to-neon-pink/10 rounded-xl border border-neon-purple/30 backdrop-blur-sm hover:bg-neon-purple/20 transition-all duration-300 xs:col-span-1 col-span-1">
-                                <div className="w-8 h-8 sm:w-12 sm:h-12 bg-gradient-to-r from-neon-purple to-neon-pink rounded-lg flex items-center justify-center mx-auto mb-2 sm:mb-3 shadow-lg">
-                                  <Brain className="w-4 h-4 sm:w-6 sm:h-6 text-white" />
-                                </div>
-                                <h5 className="font-semibold text-neon-purple mb-1 text-xs sm:text-sm">
-                                  AI Powered
-                                </h5>
-                                <p className="text-xs text-gray-400">
-                                  Smart conversations
-                                </p>
-                              </div>
-                            </div>
-
-                            {/* Call to action */}
-                            <div className="mt-6 sm:mt-8 p-3 sm:p-4 bg-gradient-to-r from-neon-blue/10 via-neon-purple/10 to-neon-green/10 rounded-xl border border-neon-blue/30 backdrop-blur-sm mx-4">
-                              <div className="flex flex-col xs:flex-row items-center justify-center space-y-2 xs:space-y-0 xs:space-x-3">
-                                <div className="flex space-x-1">
-                                  <div className="w-2 h-2 bg-neon-blue rounded-full animate-pulse"></div>
-                                  <div className="w-2 h-2 bg-neon-purple rounded-full animate-pulse animate-delay-2"></div>
-                                  <div className="w-2 h-2 bg-neon-green rounded-full animate-pulse animate-delay-4"></div>
-                                </div>
-                                <span className="text-xs sm:text-sm font-medium text-gray-300 text-center">
-                                  Click the microphone above to begin
-                                </span>
-                                <ArrowRight className="w-3 h-3 sm:w-4 sm:h-4 text-neon-blue animate-bounce animate-delay-6" />
-                              </div>
-                            </div>
+                  {/* Error banner */}
+                  <ClientOnly fallback={null}>
+                    {error && (
+                      <div className="mb-4 animate-slide-up">
+                        <div className="flex items-center space-x-3 px-4 py-3 bg-red-500/10 rounded-2xl border border-red-500/20 backdrop-blur-sm">
+                          <div className="w-8 h-8 rounded-full bg-red-500 flex items-center justify-center flex-shrink-0">
+                            <VolumeX className="w-4 h-4 text-white" />
                           </div>
-                        ) : (
-                          <div className="space-y-2 max-h-96 overflow-y-auto scrollbar-thin scrollbar-thumb-neon-blue/30 scrollbar-track-dark-800 pr-2">
-                            {messages.map((message, index) => (
-                              <EnhancedMessage
-                                key={message.id}
-                                message={message}
-                                onPlayAudio={async (text: string) => {
-                                  try {
-                                    setIsSpeaking(true);
-                                    await synthesizeSpeech(text);
-                                  } catch (error) {
-                                    console.error(
-                                      "Audio playback failed:",
-                                      error,
-                                    );
-                                  } finally {
-                                    setIsSpeaking(false);
-                                  }
-                                }}
-                                onDelete={(id: string) => {
-                                  setMessages((prev) =>
-                                    prev.filter((m) => m.id !== id),
-                                  );
-                                }}
-                                isPlaying={isSpeaking}
-                                className={`animate-fade-in msg-delay-${
-                                  index % 16
-                                }`}
-                              />
-                            ))}
+                          <p className="text-sm text-red-300 flex-1">{error}</p>
+                          <button
+                            onClick={() => setError(null)}
+                            className="text-red-400 hover:text-red-300 text-xs font-medium px-2 py-1 rounded-lg hover:bg-red-500/10 transition-colors"
+                          >
+                            Dismiss
+                          </button>
+                        </div>
+                      </div>
+                    )}
+                  </ClientOnly>
+
+                  {/* Main conversation area */}
+                  <div className="card-gradient relative overflow-hidden mb-4">
+                    <div className="absolute inset-0 bg-gradient-to-r from-neon-blue/5 via-transparent to-neon-purple/5"></div>
+
+                    <div className="relative z-10">
+                      {/* Chat header */}
+                      <div className="flex items-center justify-between mb-4 pb-4 border-b border-dark-600/30">
+                        <div className="flex items-center space-x-3">
+                          <div className="w-10 h-10 bg-gradient-to-r from-neon-blue to-neon-purple rounded-xl flex items-center justify-center shadow-lg">
+                            <MessageSquare className="w-5 h-5 text-white" />
+                          </div>
+                          <div>
+                            <h3 className="text-lg font-semibold text-white">
+                              Conversation
+                            </h3>
+                            <p className="text-xs text-gray-400">
+                              {messages.length} message
+                              {messages.length !== 1 ? "s" : ""}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex items-center space-x-2">
+                          {metrics && (
+                            <div className="hidden sm:flex items-center space-x-1.5 text-xs text-gray-400 bg-dark-800/40 px-3 py-1.5 rounded-lg border border-dark-600/30">
+                              <Zap className="w-3 h-3 text-neon-green" />
+                              <span>{Math.round(metrics.totalLatency)}ms</span>
+                            </div>
+                          )}
+                          <button
+                            onClick={clearConversation}
+                            className="p-2 rounded-lg bg-dark-800/40 border border-dark-600/30 text-gray-400 hover:text-red-400 hover:border-red-500/30 transition-all duration-200"
+                            title="Clear conversation"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </div>
+
+                      {/* Messages — fills available space */}
+                      <div
+                        className="space-y-2 overflow-y-auto scrollbar-thin scrollbar-thumb-neon-blue/30 scrollbar-track-dark-800 pr-2"
+                        style={{
+                          maxHeight: "calc(100vh - 380px)",
+                          minHeight: "300px",
+                        }}
+                        ref={messagesEndRef}
+                      >
+                        {messages.map((message, index) => (
+                          <EnhancedMessage
+                            key={message.id}
+                            message={message}
+                            onPlayAudio={async (text: string) => {
+                              try {
+                                setIsSpeaking(true);
+                                await synthesizeSpeech(text);
+                              } catch (error) {
+                                console.error("Audio playback failed:", error);
+                              } finally {
+                                setIsSpeaking(false);
+                              }
+                            }}
+                            onDelete={(id: string) => {
+                              setMessages((prev) =>
+                                prev.filter((m) => m.id !== id),
+                              );
+                            }}
+                            isPlaying={isSpeaking}
+                            className={`animate-fade-in msg-delay-${index % 16}`}
+                          />
+                        ))}
+
+                        {/* Typing indicator when processing */}
+                        {isProcessing && (
+                          <div className="flex justify-start mb-6">
+                            <div className="flex items-start space-x-3 max-w-[85%] lg:max-w-[70%]">
+                              <div className="w-10 h-10 rounded-2xl bg-gradient-to-r from-neon-green to-neon-blue flex items-center justify-center shadow-lg flex-shrink-0">
+                                <Brain className="w-5 h-5 text-white" />
+                              </div>
+                              <div className="ml-3 p-4 rounded-2xl rounded-tl-sm bg-dark-800/60 border border-dark-600/50 backdrop-blur-sm">
+                                <div className="flex space-x-1.5">
+                                  <div
+                                    className="w-2.5 h-2.5 bg-neon-blue rounded-full animate-bounce"
+                                    style={{ animationDelay: "0ms" }}
+                                  />
+                                  <div
+                                    className="w-2.5 h-2.5 bg-neon-purple rounded-full animate-bounce"
+                                    style={{ animationDelay: "200ms" }}
+                                  />
+                                  <div
+                                    className="w-2.5 h-2.5 bg-neon-green rounded-full animate-bounce"
+                                    style={{ animationDelay: "400ms" }}
+                                  />
+                                </div>
+                              </div>
+                            </div>
                           </div>
                         )}
                       </div>
                     </div>
                   </div>
 
-                  {/* Enhanced Sidebar */}
-                  <div className="lg:col-span-2 space-y-6 sm:space-y-8">
-                    {/* Performance Metrics */}
-                    <ClientOnly
-                      fallback={
-                        <div className="card-gradient animate-pulse">
-                          <div className="h-6 bg-dark-700 rounded mb-4"></div>
-                          <div className="space-y-3">
-                            <div className="h-4 bg-dark-700 rounded"></div>
-                            <div className="h-4 bg-dark-700 rounded w-3/4"></div>
-                            <div className="h-4 bg-dark-700 rounded w-1/2"></div>
-                          </div>
-                        </div>
-                      }
+                  {/* Persistent text input bar — always visible in conversation mode */}
+                  <div className="sticky bottom-0 z-20">
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        const val = textInput.trim();
+                        if (val && !isProcessing) {
+                          setTextInput("");
+                          handleTranscript(val);
+                        }
+                      }}
                     >
-                      <div className="card-gradient hover-lift relative overflow-hidden">
-                        {/* Background decoration */}
-                        <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-neon-green/20 to-neon-blue/20 rounded-full -translate-y-12 translate-x-12 blur-xl"></div>
-                        <div className="absolute inset-0 bg-gradient-to-r from-neon-green/5 via-transparent to-neon-blue/5"></div>
-
-                        <div className="relative z-10">
-                          <div className="flex items-center space-x-2 sm:space-x-3 mb-4 sm:mb-6">
-                            <div className="w-8 h-8 sm:w-12 sm:h-12 bg-gradient-to-r from-neon-green to-neon-blue rounded-xl flex items-center justify-center shadow-lg animate-neon-pulse flex-shrink-0">
-                              <ClientOnly
-                                fallback={
-                                  <div className="w-4 h-4 sm:w-6 sm:h-6" />
-                                }
-                              >
-                                <Activity className="w-4 h-4 sm:w-6 sm:h-6 text-white" />
-                              </ClientOnly>
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <h3 className="text-base sm:text-lg font-semibold text-white truncate">
-                                Performance
-                              </h3>
-                              <p className="text-xs sm:text-sm text-gray-400">
-                                Real-time metrics
-                              </p>
-                            </div>
-                          </div>
-                          <PerformanceMetrics
-                            metrics={metrics}
-                            averageMetrics={averageMetrics}
-                            isLoading={isProcessing}
+                      <div className="relative group">
+                        <div className="absolute -inset-0.5 bg-gradient-to-r from-neon-blue/30 via-neon-purple/30 to-neon-green/30 rounded-2xl blur opacity-0 group-focus-within:opacity-100 transition-opacity duration-300" />
+                        <div className="relative flex items-center bg-dark-800/80 backdrop-blur-xl border border-dark-600/50 rounded-2xl px-4 py-2 focus-within:border-neon-blue/50 transition-all duration-300">
+                          <input
+                            type="text"
+                            value={textInput}
+                            onChange={(e) => setTextInput(e.target.value)}
+                            placeholder="Type a message..."
+                            disabled={isProcessing}
+                            className="flex-1 bg-transparent text-white placeholder-gray-500 focus:outline-none py-2 text-base"
                           />
+                          <div className="flex items-center space-x-2 ml-2">
+                            <button
+                              type="submit"
+                              disabled={isProcessing || !textInput.trim()}
+                              className="p-2.5 bg-gradient-to-r from-neon-blue to-neon-purple rounded-xl text-white disabled:opacity-30 hover:scale-105 active:scale-95 transition-all duration-200 shadow-lg disabled:hover:scale-100"
+                              title="Send message"
+                            >
+                              <ArrowRight className="w-5 h-5" />
+                            </button>
+                          </div>
                         </div>
                       </div>
-                    </ClientOnly>
+                    </form>
+                  </div>
 
-                    {/* Enhanced System Status */}
-                    <div className="card-gradient hover-lift relative overflow-hidden">
-                      {/* Background decoration */}
-                      <div className="absolute top-0 right-0 w-24 h-24 bg-gradient-to-br from-neon-blue/20 to-neon-purple/20 rounded-full -translate-y-12 translate-x-12 blur-xl"></div>
-                      <div className="absolute inset-0 bg-gradient-to-r from-neon-blue/5 via-transparent to-neon-purple/5"></div>
-
-                      <div className="relative z-10">
-                        <div className="flex items-center space-x-3 mb-6">
-                          <div className="w-12 h-12 bg-gradient-to-r from-neon-blue to-neon-purple rounded-xl flex items-center justify-center shadow-lg animate-cyber-glow">
-                            <ClientOnly fallback={<div className="w-6 h-6" />}>
-                              <Cpu className="w-6 h-6 text-white" />
-                            </ClientOnly>
-                          </div>
-                          <div>
-                            <h3 className="text-lg font-semibold text-white">
-                              System Status
-                            </h3>
-                            <p className="text-sm text-gray-400">
-                              Component health
-                            </p>
-                          </div>
-                        </div>
-
-                        <div className="space-y-3">
-                          {/* Voice Recording Status */}
-                          <div className="feature-card p-3 bg-gradient-to-r from-neon-green/10 to-neon-blue/10 rounded-xl border border-neon-green/30 backdrop-blur-sm hover:bg-neon-green/20 transition-all duration-300">
-                            <div className="flex items-center justify-between">
-                              <div className="flex items-center space-x-3">
-                                <div className="w-8 h-8 bg-neon-green rounded-lg flex items-center justify-center shadow-lg">
-                                  <Mic className="w-4 h-4 text-white" />
-                                </div>
-                                <span className="font-medium text-neon-green">
-                                  Voice Recording
-                                </span>
-                              </div>
-                              <div className="status-badge px-2 py-1 bg-neon-green/20 rounded-full border border-neon-green/30">
-                                <span className="text-xs font-semibold text-neon-green">
-                                  READY
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Speech-to-Text Status */}
-                          <ClientOnly
-                            fallback={
-                              <div className="feature-card p-3 bg-gradient-to-r from-dark-800/40 to-dark-700/40 rounded-xl border border-dark-600/30 backdrop-blur-sm">
-                                <div className="flex items-center justify-between">
-                                  <div className="flex items-center space-x-3">
-                                    <div className="w-8 h-8 bg-dark-600 rounded-lg flex items-center justify-center animate-pulse">
-                                      <div className="w-4 h-4 bg-gray-500 rounded-full" />
-                                    </div>
-                                    <span className="font-medium text-gray-500">
-                                      Speech-to-Text
-                                    </span>
-                                  </div>
-                                  <div className="status-badge px-2 py-1 bg-dark-700 rounded-full border border-dark-600">
-                                    <span className="text-xs font-semibold text-gray-500">
-                                      LOADING
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
-                            }
-                          >
-                            <div
-                              className={`feature-card p-3 rounded-xl border backdrop-blur-sm transition-all duration-300 ${
-                                workerStatus.stt === "ready"
-                                  ? "bg-gradient-to-r from-neon-green/10 to-neon-blue/10 border-neon-green/30 hover:bg-neon-green/20"
-                                  : "bg-gradient-to-r from-neon-yellow/10 to-neon-orange/10 border-neon-yellow/30 hover:bg-neon-yellow/20"
-                              }`}
-                            >
-                              <div className="flex items-center justify-between">
-                                <div className="flex items-center space-x-3">
-                                  <div
-                                    className={`w-8 h-8 rounded-lg flex items-center justify-center shadow-lg ${
-                                      workerStatus.stt === "ready"
-                                        ? "bg-neon-green"
-                                        : "bg-neon-yellow"
-                                    }`}
-                                  >
-                                    <Brain className="w-4 h-4 text-white" />
-                                  </div>
-                                  <span
-                                    className={`font-medium ${
-                                      workerStatus.stt === "ready"
-                                        ? "text-neon-green"
-                                        : "text-neon-yellow"
-                                    }`}
-                                  >
-                                    Speech-to-Text
-                                  </span>
-                                </div>
-                                <div
-                                  className={`status-badge px-2 py-1 rounded-full border ${
-                                    workerStatus.stt === "ready"
-                                      ? "bg-neon-green/20 border-neon-green/30"
-                                      : "bg-neon-yellow/20 border-neon-yellow/30"
-                                  }`}
-                                >
-                                  <span
-                                    className={`text-xs font-semibold ${
-                                      workerStatus.stt === "ready"
-                                        ? "text-neon-green"
-                                        : "text-neon-yellow"
-                                    }`}
-                                  >
-                                    {workerStatus.stt === "ready"
-                                      ? "READY"
-                                      : "LOADING"}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          </ClientOnly>
-
-                          {/* AI Connection Status */}
-                          <div
-                            className={`feature-card p-3 rounded-xl border backdrop-blur-sm transition-all duration-300 ${
-                              isOnline
-                                ? "bg-gradient-to-r from-neon-green/10 to-neon-blue/10 border-neon-green/30 hover:bg-neon-green/20"
-                                : "bg-gradient-to-r from-red-500/10 to-red-400/10 border-red-500/30 hover:bg-red-500/20"
-                            }`}
-                          >
-                            <div className="flex items-center justify-between">
-                              <div className="flex items-center space-x-3">
-                                <div
-                                  className={`w-8 h-8 rounded-lg flex items-center justify-center shadow-lg ${
-                                    isOnline ? "bg-neon-green" : "bg-red-500"
-                                  }`}
-                                >
-                                  {isOnline ? (
-                                    <Wifi className="w-4 h-4 text-white" />
-                                  ) : (
-                                    <WifiOff className="w-4 h-4 text-white" />
-                                  )}
-                                </div>
-                                <span
-                                  className={`font-medium ${
-                                    isOnline
-                                      ? "text-neon-green"
-                                      : "text-red-400"
-                                  }`}
-                                >
-                                  AI Connection
-                                </span>
-                              </div>
-                              <div
-                                className={`status-badge px-2 py-1 rounded-full border ${
-                                  isOnline
-                                    ? "bg-neon-green/20 border-neon-green/30"
-                                    : "bg-red-500/20 border-red-500/30"
-                                }`}
-                              >
-                                <span
-                                  className={`text-xs font-semibold ${
-                                    isOnline
-                                      ? "text-neon-green"
-                                      : "text-red-400"
-                                  }`}
-                                >
-                                  {isOnline ? "ONLINE" : "OFFLINE"}
-                                </span>
-                              </div>
-                            </div>
-                          </div>
-
-                          {/* Text-to-Speech Status */}
-                          <ClientOnly
-                            fallback={
-                              <div className="feature-card p-3 bg-gradient-to-r from-dark-800/40 to-dark-700/40 rounded-xl border border-dark-600/30 backdrop-blur-sm">
-                                <div className="flex items-center justify-between">
-                                  <div className="flex items-center space-x-3">
-                                    <div className="w-8 h-8 bg-dark-600 rounded-lg flex items-center justify-center animate-pulse">
-                                      <div className="w-4 h-4 bg-gray-500 rounded-full" />
-                                    </div>
-                                    <span className="font-medium text-gray-500">
-                                      Text-to-Speech
-                                    </span>
-                                  </div>
-                                  <div className="status-badge px-2 py-1 bg-dark-700 rounded-full border border-dark-600">
-                                    <span className="text-xs font-semibold text-gray-500">
-                                      LOADING
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
-                            }
-                          >
-                            <div
-                              className={`feature-card p-3 rounded-xl border backdrop-blur-sm transition-all duration-300 ${
-                                workerStatus.tts === "ready"
-                                  ? "bg-gradient-to-r from-neon-green/10 to-neon-blue/10 border-neon-green/30 hover:bg-neon-green/20"
-                                  : "bg-gradient-to-r from-neon-yellow/10 to-neon-orange/10 border-neon-yellow/30 hover:bg-neon-yellow/20"
-                              }`}
-                            >
-                              <div className="flex items-center justify-between">
-                                <div className="flex items-center space-x-3">
-                                  <div
-                                    className={`w-8 h-8 rounded-lg flex items-center justify-center shadow-lg ${
-                                      workerStatus.tts === "ready"
-                                        ? "bg-neon-green"
-                                        : "bg-neon-yellow"
-                                    }`}
-                                  >
-                                    <Headphones className="w-4 h-4 text-white" />
-                                  </div>
-                                  <span
-                                    className={`font-medium ${
-                                      workerStatus.tts === "ready"
-                                        ? "text-neon-green"
-                                        : "text-neon-yellow"
-                                    }`}
-                                  >
-                                    Text-to-Speech
-                                  </span>
-                                </div>
-                                <div
-                                  className={`status-badge px-2 py-1 rounded-full border ${
-                                    workerStatus.tts === "ready"
-                                      ? "bg-neon-green/20 border-neon-green/30"
-                                      : "bg-neon-yellow/20 border-neon-yellow/30"
-                                  }`}
-                                >
-                                  <span
-                                    className={`text-xs font-semibold ${
-                                      workerStatus.tts === "ready"
-                                        ? "text-neon-green"
-                                        : "text-neon-yellow"
-                                    }`}
-                                  >
-                                    {workerStatus.tts === "ready"
-                                      ? "READY"
-                                      : "LOADING"}
-                                  </span>
-                                </div>
-                              </div>
-                            </div>
-                          </ClientOnly>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Enhanced Help Section */}
-                    <div className="card-gradient relative overflow-hidden">
-                      {/* Decorative background elements */}
-                      <div className="absolute top-0 right-0 w-32 h-32 bg-gradient-to-br from-neon-orange/20 to-neon-yellow/20 rounded-full -translate-y-16 translate-x-16 blur-xl"></div>
-                      <div className="absolute bottom-0 left-0 w-24 h-24 bg-gradient-to-tr from-neon-yellow/20 to-neon-orange/20 rounded-full translate-y-12 -translate-x-12 blur-xl"></div>
-                      <div className="absolute inset-0 bg-gradient-to-r from-neon-orange/5 via-transparent to-neon-yellow/5"></div>
-
-                      <div className="relative z-10">
-                        <div className="flex items-center justify-between mb-6">
-                          <div className="flex items-center space-x-3">
-                            <div className="w-12 h-12 bg-gradient-to-r from-neon-orange to-neon-yellow rounded-xl flex items-center justify-center shadow-lg animate-cyber-glow">
-                              <Sparkles className="w-6 h-6 text-white" />
-                            </div>
-                            <div>
-                              <h3 className="text-xl font-semibold text-white">
-                                Getting Started
-                              </h3>
-                              <p className="text-sm text-gray-400">
-                                Master your AI voice assistant
-                              </p>
-                            </div>
-                          </div>
-                          <div className="flex items-center space-x-2 px-3 py-1 bg-gradient-to-r from-neon-green/20 to-neon-blue/20 rounded-full border border-neon-green/30 backdrop-blur-sm">
-                            <div className="w-2 h-2 bg-neon-green rounded-full animate-pulse shadow-neon-green"></div>
-                            <span className="text-xs font-medium text-neon-green">
-                              OFFLINE READY
+                  {/* Compact performance summary — visible after first response */}
+                  {metrics && (
+                    <ClientOnly fallback={null}>
+                      <div className="mt-4 px-4 py-3 bg-dark-800/40 backdrop-blur-sm rounded-2xl border border-dark-600/30">
+                        <div className="flex items-center justify-between flex-wrap gap-2">
+                          <div className="flex items-center space-x-2">
+                            <Activity className="w-4 h-4 text-neon-green" />
+                            <span className="text-xs font-medium text-gray-400">
+                              Last response
                             </span>
                           </div>
-                        </div>
-
-                        {/* Streamlined Content for Desktop */}
-                        <div className="space-y-4">
-                          {/* Quick Tutorial - Horizontal Layout for Desktop */}
-                          <div className="bg-gradient-to-br from-neon-blue/10 to-neon-purple/10 p-4 rounded-xl border border-neon-blue/30 backdrop-blur-sm">
-                            <h4 className="font-semibold text-neon-blue mb-3 flex items-center">
-                              <PlayCircle className="w-5 h-5 mr-2" />
-                              Quick Tutorial
-                            </h4>
-
-                            <div className="space-y-2">
-                              {[
-                                {
-                                  step: "1",
-                                  title: "Start Recording",
-                                  description: "Click the microphone button",
-                                  icon: <Mic className="w-4 h-4" />,
-                                  color: "bg-neon-blue",
-                                },
-                                {
-                                  step: "2",
-                                  title: "Speak Naturally",
-                                  description: "Talk clearly into microphone",
-                                  icon: <Volume2 className="w-4 h-4" />,
-                                  color: "bg-neon-green",
-                                },
-                                {
-                                  step: "3",
-                                  title: "AI Processing",
-                                  description: "Voice becomes text instantly",
-                                  icon: <Brain className="w-4 h-4" />,
-                                  color: "bg-neon-purple",
-                                },
-                                {
-                                  step: "4",
-                                  title: "Listen & Learn",
-                                  description: "Hear intelligent response",
-                                  icon: <Headphones className="w-4 h-4" />,
-                                  color: "bg-neon-orange",
-                                },
-                              ].map(
-                                ({ step, title, description, icon, color }) => (
-                                  <div key={step} className="group">
-                                    <div className="flex items-center space-x-3 p-2 bg-dark-800/40 backdrop-blur-sm rounded-lg border border-dark-600/30 hover:border-neon-blue/30 transition-all duration-200 hover:bg-dark-700/40">
-                                      <div
-                                        className={`w-6 h-6 ${color} rounded-lg flex items-center justify-center text-white text-xs font-bold transition-transform group-hover:scale-110 shadow-lg flex-shrink-0`}
-                                      >
-                                        {step}
-                                      </div>
-                                      <div className="flex-1 min-w-0">
-                                        <div className="flex items-center space-x-2 mb-1">
-                                          <div className="text-gray-400 flex-shrink-0">
-                                            {icon}
-                                          </div>
-                                          <span className="font-medium text-white text-sm">
-                                            {title}
-                                          </span>
-                                        </div>
-                                        <p className="text-xs text-gray-400 leading-tight">
-                                          {description}
-                                        </p>
-                                      </div>
-                                    </div>
-                                  </div>
-                                ),
-                              )}
+                          <div className="flex items-center space-x-4 text-xs">
+                            <div className="flex items-center space-x-1.5">
+                              <div className="w-1.5 h-1.5 bg-neon-green rounded-full" />
+                              <span className="text-gray-400">API</span>
+                              <span className="text-neon-green font-mono font-medium">
+                                {Math.round(metrics.apiCallLatency)}ms
+                              </span>
                             </div>
-                          </div>
-
-                          {/* Pro Tips - Horizontal Layout */}
-                          <div className="bg-gradient-to-br from-neon-green/10 to-neon-blue/10 p-4 rounded-xl border border-neon-green/30 backdrop-blur-sm">
-                            <h4 className="font-semibold text-neon-green mb-3 flex items-center">
-                              <CheckCircle className="w-5 h-5 mr-2" />
-                              Pro Tips
-                            </h4>
-                            <div className="space-y-2">
-                              {[
-                                "Speak clearly at normal pace",
-                                "Use real-time for instant feedback",
-                                "Recording mode for longer messages",
-                                "Check microphone permissions",
-                              ].map((tip, index) => (
-                                <div
-                                  key={index}
-                                  className="flex items-center space-x-2 p-2 bg-dark-800/40 backdrop-blur-sm rounded-lg border border-dark-600/30"
-                                >
-                                  <div className="w-4 h-4 bg-neon-green rounded-full flex items-center justify-center flex-shrink-0 shadow-lg">
-                                    <CheckCircle className="w-2.5 h-2.5 text-white" />
-                                  </div>
-                                  <p className="text-xs text-gray-300">{tip}</p>
-                                </div>
-                              ))}
+                            <div className="flex items-center space-x-1.5">
+                              <div className="w-1.5 h-1.5 bg-neon-purple rounded-full" />
+                              <span className="text-gray-400">TTS</span>
+                              <span className="text-neon-purple font-mono font-medium">
+                                {Math.round(metrics.ttsLatency)}ms
+                              </span>
                             </div>
-                          </div>
-
-                          {/* Key Features - Horizontal Grid */}
-                          <div className="bg-gradient-to-br from-neon-purple/10 to-neon-pink/10 p-4 rounded-xl border border-neon-purple/30 backdrop-blur-sm">
-                            <h4 className="font-semibold text-neon-purple mb-3 flex items-center">
-                              <Star className="w-5 h-5 mr-2" />
-                              Key Features
-                            </h4>
-                            <div className="grid grid-cols-2 gap-2">
-                              {[
-                                {
-                                  icon: <Shield className="w-4 h-4" />,
-                                  text: "Privacy First",
-                                  color: "text-neon-green",
-                                },
-                                {
-                                  icon: <Zap className="w-4 h-4" />,
-                                  text: "Lightning Fast",
-                                  color: "text-neon-yellow",
-                                },
-                                {
-                                  icon: <Cpu className="w-4 h-4" />,
-                                  text: "AI Powered",
-                                  color: "text-neon-blue",
-                                },
-                                {
-                                  icon: <WifiOff className="w-4 h-4" />,
-                                  text: "Works Offline",
-                                  color: "text-neon-purple",
-                                },
-                              ].map(({ icon, text, color }, index) => (
-                                <div
-                                  key={index}
-                                  className="flex items-center space-x-2 p-2 bg-dark-800/40 backdrop-blur-sm rounded-lg border border-dark-600/30"
-                                >
-                                  <div className={`${color} flex-shrink-0`}>
-                                    {icon}
-                                  </div>
-                                  <span className="text-xs font-medium text-gray-300">
-                                    {text}
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Compact Info Banner */}
-                        <div className="mt-4 p-3 bg-gradient-to-r from-neon-blue/10 via-neon-purple/10 to-neon-green/10 border border-neon-blue/30 rounded-xl backdrop-blur-sm">
-                          <div className="flex items-center justify-between">
-                            <div className="flex items-center space-x-3">
-                              <div className="w-8 h-8 bg-gradient-to-r from-neon-blue to-neon-purple rounded-lg flex items-center justify-center shadow-lg">
-                                <Shield className="w-4 h-4 text-white" />
-                              </div>
-                              <div>
-                                <div className="font-semibold text-white text-sm">
-                                  Privacy Protected
-                                </div>
-                                <div className="text-xs text-gray-400">
-                                  Local processing only
-                                </div>
-                              </div>
-                            </div>
-                            <div className="flex items-center space-x-2">
-                              <div className="w-2 h-2 bg-neon-green rounded-full animate-pulse shadow-neon-green"></div>
-                              <span className="text-xs font-medium text-neon-green">
-                                SECURE
+                            <div className="flex items-center space-x-1.5">
+                              <div className="w-1.5 h-1.5 bg-neon-blue rounded-full" />
+                              <span className="text-gray-400">Total</span>
+                              <span className="text-neon-blue font-mono font-medium">
+                                {Math.round(metrics.totalLatency)}ms
                               </span>
                             </div>
                           </div>
                         </div>
                       </div>
-                    </div>
-                  </div>
+                    </ClientOnly>
+                  )}
                 </div>
               )}
             </main>
