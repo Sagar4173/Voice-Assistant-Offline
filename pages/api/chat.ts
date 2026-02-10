@@ -103,19 +103,59 @@ export default async function handler(
       },
     };
 
-    // Make request to Gemini API
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
+    // Models to try in order — start with the newest/cheapest, fall back if
+    // a model's free-tier quota is exhausted (limit: 0).
+    const MODELS = [
+      "gemini-2.5-flash",
+      "gemini-2.5-flash-lite",
+      "gemini-2.0-flash",
+    ];
 
-    const geminiResponse = await fetch(geminiUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(geminiRequest),
-    });
+    let geminiResponse: Response | null = null;
+    let lastErrorData: any = null;
+
+    for (const model of MODELS) {
+      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+
+      geminiResponse = await fetch(geminiUrl, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify(geminiRequest),
+      });
+
+      if (geminiResponse.ok) {
+        break; // Success — use this response
+      }
+
+      // On 429 (quota exhausted), try the next model
+      if (geminiResponse.status === 429) {
+        lastErrorData = await geminiResponse.json().catch(() => ({}));
+        console.warn(
+          `Gemini model ${model} returned 429, trying next model...`,
+          lastErrorData.error?.message,
+        );
+        continue;
+      }
+
+      // Any other error — stop and report it
+      break;
+    }
+
+    if (!geminiResponse) {
+      return res.status(500).json({
+        error: "No models available",
+        code: 500,
+        message: "All AI models are unavailable. Please try again later.",
+      });
+    }
 
     if (!geminiResponse.ok) {
-      const errorData = await geminiResponse.json().catch(() => ({}));
+      // If we already parsed the error body during model fallback, use it;
+      // otherwise parse now.
+      const errorData =
+        lastErrorData || (await geminiResponse.json().catch(() => ({})));
 
       if (geminiResponse.status === 400) {
         return res.status(400).json({
