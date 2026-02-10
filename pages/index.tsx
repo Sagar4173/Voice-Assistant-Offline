@@ -131,25 +131,60 @@ export default function Home() {
             });
 
             if (!response.ok) {
-              throw new Error(`API request failed: ${response.statusText}`);
+              // Parse the error response for a user-friendly message
+              const errBody = await response.json().catch(() => ({}));
+              const errMsg =
+                errBody.message || `API request failed: ${response.statusText}`;
+
+              // Only queue for network/server errors — NOT for rate limits or
+              // client errors, which would just fail again immediately.
+              if (response.status >= 500) {
+                queueChatRequest(
+                  transcript,
+                  messages.slice(-10).map((msg) => ({
+                    role: msg.type === "user" ? "user" : "assistant",
+                    content: msg.content,
+                  })),
+                );
+                apiCallLatency = performanceTracker.endTimer("api-call");
+                throw new Error(
+                  "AI service temporarily unavailable. Request queued for retry.",
+                );
+              }
+
+              apiCallLatency = performanceTracker.endTimer("api-call");
+              throw new Error(errMsg);
             }
 
             apiResponse = await response.json();
             apiCallLatency = performanceTracker.endTimer("api-call");
           } catch (error) {
-            // Queue the request for when we're back online using the new offline queue
-            queueChatRequest(
-              transcript,
-              messages.slice(-10).map((msg) => ({
-                role: msg.type === "user" ? "user" : "assistant",
-                content: msg.content,
-              })),
-            );
-
+            // Re-throw errors we already handled above
+            if (error instanceof Error && error.message) {
+              // If it's a fetch() network failure (not an HTTP error we already
+              // handled), queue for offline replay.
+              if (
+                !apiCallLatency! &&
+                (error.message.includes("fetch") ||
+                  error.message.includes("network") ||
+                  error.message.includes("Failed to fetch"))
+              ) {
+                queueChatRequest(
+                  transcript,
+                  messages.slice(-10).map((msg) => ({
+                    role: msg.type === "user" ? "user" : "assistant",
+                    content: msg.content,
+                  })),
+                );
+                apiCallLatency = performanceTracker.endTimer("api-call");
+                throw new Error(
+                  "Unable to reach AI service. Request queued for when connection is restored.",
+                );
+              }
+              throw error;
+            }
             apiCallLatency = performanceTracker.endTimer("api-call");
-            throw new Error(
-              "Unable to reach AI service. Request queued for when connection is restored.",
-            );
+            throw error;
           }
         } else {
           // Offline mode - queue the request using the new offline queue
