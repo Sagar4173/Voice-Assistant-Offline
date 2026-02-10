@@ -33,6 +33,7 @@ export default function SmartVoiceInput({
   const [inputMethod, setInputMethod] = useState<
     "realtime" | "recording" | null
   >(null);
+  const [isProcessingRecording, setIsProcessingRecording] = useState(false);
   const [capabilities, setCapabilities] = useState({
     hasWebSpeech: false,
     hasMediaRecorder: false,
@@ -44,6 +45,7 @@ export default function SmartVoiceInput({
   const recognitionRef = useRef<any>(null);
   const fallbackTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const recordingStartTimeRef = useRef<number>(0);
+  const realtimeFailedRef = useRef(false); // Remember if realtime already failed
   const MIN_RECORDING_DURATION_MS = 1500; // Minimum 1.5s of audio
 
   // Voice recording hook for fallback
@@ -83,7 +85,10 @@ export default function SmartVoiceInput({
 
   // Smart method selection
   const selectBestMethod = useCallback((): "realtime" | "recording" => {
-    // Priority logic for best user experience:
+    // If realtime previously failed with network error, go straight to recording
+    if (realtimeFailedRef.current) {
+      return "recording";
+    }
 
     // 1. If offline or no internet, use recording mode
     if (!isOnline) {
@@ -161,6 +166,7 @@ export default function SmartVoiceInput({
       // Smart fallback to recording mode
       if (event.error === "network" || event.error === "service-not-allowed") {
         console.log("Falling back to recording mode...");
+        realtimeFailedRef.current = true; // Don't try realtime again this session
         // Don't set isActive=false here — handleFallbackToRecording will keep it active
         handleFallbackToRecording();
       } else {
@@ -188,6 +194,7 @@ export default function SmartVoiceInput({
 
   // Handle fallback recording completion
   async function handleFallbackComplete(audioData: Float32Array) {
+    setIsProcessingRecording(true);
     try {
       // Process audio data (integrate with existing STT worker)
       const transcript = await processAudioWithSTT(audioData);
@@ -199,6 +206,7 @@ export default function SmartVoiceInput({
     } finally {
       setIsActive(false);
       setInputMethod(null);
+      setIsProcessingRecording(false);
     }
   }
 
@@ -206,17 +214,15 @@ export default function SmartVoiceInput({
     onError?.(error);
     setIsActive(false);
     setInputMethod(null);
+    setIsProcessingRecording(false);
   }
 
   // Process recorded audio with STT — sends to Whisper worker (works offline if model loaded)
   // NOTE: Do NOT call recognizeLive() here — user already recorded, starting a new mic
   // session would be confusing UX and fails with the same network error anyway.
   async function processAudioWithSTT(audioData: Float32Array): Promise<string> {
-    // 1. Try the Whisper WASM worker (ready or fallback mode — both can process audio)
-    if (
-      sttProcessAudio &&
-      (sttStatus === "ready" || sttStatus === "fallback")
-    ) {
+    // 1. Try the Whisper WASM worker only if it's actually ready (not "fallback")
+    if (sttProcessAudio && sttStatus === "ready") {
       try {
         const text = await sttProcessAudio(audioData);
         if (text && text.trim()) {
@@ -341,6 +347,9 @@ export default function SmartVoiceInput({
 
     if (recordingState.isRecording) {
       stopFallbackRecording();
+      // Don't reset isActive/inputMethod here — handleFallbackComplete will
+      // do it after processing finishes, so the user sees a "processing" state.
+      return;
     }
 
     setIsActive(false);
@@ -354,6 +363,9 @@ export default function SmartVoiceInput({
 
   // Get status message
   const getStatusMessage = () => {
+    if (isProcessingRecording) {
+      return "Processing audio...";
+    }
     if (recordingState.isRecording) {
       return "Recording... click to stop";
     }
@@ -373,6 +385,7 @@ export default function SmartVoiceInput({
 
   // Get status color
   const getStatusColor = () => {
+    if (isProcessingRecording) return "text-blue-600 animate-pulse";
     if (recordingState.isRecording) return "text-red-600";
     if (!isActive) return "text-gray-500";
 
@@ -389,8 +402,9 @@ export default function SmartVoiceInput({
   const canUseVoice =
     capabilities.hasWebSpeech || capabilities.hasMediaRecorder;
 
-  // Derived active state: true if isActive OR recording is running
-  const showActive = isActive || recordingState.isRecording;
+  // Derived active state: true if isActive OR recording is running OR processing
+  const showActive =
+    isActive || recordingState.isRecording || isProcessingRecording;
 
   if (!canUseVoice) {
     return (
@@ -453,7 +467,7 @@ export default function SmartVoiceInput({
 
           {/* Icon */}
           <ClientOnly fallback={<div className="w-8 h-8 sm:w-12 sm:h-12" />}>
-            {isProcessing ? (
+            {isProcessing || isProcessingRecording ? (
               <Loader className="w-8 h-8 sm:w-12 sm:h-12 md:w-14 md:h-14 animate-spin relative z-10" />
             ) : showActive ? (
               <Square className="w-8 h-8 sm:w-12 sm:h-12 md:w-14 md:h-14 relative z-10" />

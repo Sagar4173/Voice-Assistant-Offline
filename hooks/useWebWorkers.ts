@@ -170,14 +170,22 @@ export function useWebWorkers({
     setCapabilities(newCapabilities);
   }, []);
 
-  // Process audio with STT worker (works in both "ready" and "fallback" modes)
+  // Process audio with STT worker (only when worker is actually responsive)
   const processAudio = useCallback(
     async (audioData: Float32Array): Promise<string> => {
       if (!sttWorkerRef.current) {
         throw new Error("STT worker is not available");
       }
-      if (status.stt !== "ready" && status.stt !== "fallback") {
-        throw new Error("STT worker is not ready");
+      // Only send audio to the worker if it successfully initialized (status="ready").
+      // When status is "fallback", the worker init already timed out — sending
+      // PROCESS_AUDIO will just timeout again after 30s.
+      if (status.stt !== "ready") {
+        console.warn(
+          "processAudio: STT worker not ready (status:",
+          status.stt,
+          "), skipping",
+        );
+        return "";
       }
 
       console.log("processAudio: Sending audio data to worker:", {

@@ -81,7 +81,7 @@ export function useVoiceRecording({
   const startRecording = useCallback(async () => {
     if (!isSupported) {
       const error = new Error(
-        "Voice recording is not supported in this browser"
+        "Voice recording is not supported in this browser",
       );
       setError(error.message);
       onError?.(error);
@@ -125,7 +125,7 @@ export function useVoiceRecording({
       const firstTrack = audioTracks[0];
       if (firstTrack.readyState !== "live") {
         throw new Error(
-          `Audio track is not live, state: ${firstTrack.readyState}`
+          `Audio track is not live, state: ${firstTrack.readyState}`,
         );
       }
 
@@ -207,7 +207,7 @@ export function useVoiceRecording({
           });
         } else {
           console.warn(
-            "MediaRecorder produced empty data chunk - this indicates no audio input"
+            "MediaRecorder produced empty data chunk - this indicates no audio input",
           );
         }
       };
@@ -218,32 +218,59 @@ export function useVoiceRecording({
 
       mediaRecorder.onstop = async () => {
         console.log("MediaRecorder onstop event fired");
-        try {
-          console.log(
-            "Processing recorded audio, total chunks:",
-            recordedBlobsRef.current.length
-          );
 
-          if (recordedBlobsRef.current.length === 0) {
-            console.warn("No audio chunks recorded - possible causes:");
-            console.warn("1. Microphone permission denied");
-            console.warn("2. No audio input detected");
-            console.warn("3. MediaRecorder configuration issue");
-            console.warn("4. Browser compatibility issue");
+        // Snapshot the blobs before any cleanup can clear them
+        const blobs = [...recordedBlobsRef.current];
+        const ctx = audioContextRef.current;
+
+        // Now clean up resources (stream, refs, state) — safe because we
+        // already captured blobs and audioContext above.
+        if (streamRef.current) {
+          streamRef.current.getTracks().forEach((track) => track.stop());
+          streamRef.current = null;
+        }
+        if (animationFrameRef.current) {
+          cancelAnimationFrame(animationFrameRef.current);
+        }
+        if (durationIntervalRef.current) {
+          clearInterval(durationIntervalRef.current);
+          durationIntervalRef.current = null;
+        }
+        analyserRef.current = null;
+        mediaRecorderRef.current = null;
+        recordedBlobsRef.current = [];
+        setRecordingState({
+          isRecording: false,
+          isPaused: false,
+          duration: 0,
+          audioLevel: 0,
+        });
+
+        try {
+          console.log("Processing recorded audio, total chunks:", blobs.length);
+
+          if (blobs.length === 0) {
+            console.warn("No audio chunks recorded");
             onRecordingComplete?.(new Float32Array(0));
             return;
           }
 
           // Combine all blobs into one
-          const combinedBlob = new Blob(recordedBlobsRef.current, {
-            type: recordedBlobsRef.current[0].type,
+          const combinedBlob = new Blob(blobs, {
+            type: blobs[0].type,
           });
 
           console.log("Combined blob size:", combinedBlob.size, "bytes");
 
+          // We need a live AudioContext for decoding
+          const decodeCtx =
+            ctx && ctx.state !== "closed"
+              ? ctx
+              : new (AudioContext || (window as any).webkitAudioContext)();
+
           // Decode the complete audio file
           const arrayBuffer = await combinedBlob.arrayBuffer();
-          const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
+          const audioBuffer = await decodeCtx.decodeAudioData(arrayBuffer);
           const channelData = audioBuffer.getChannelData(0);
 
           console.log("Decoded audio:", {
@@ -257,18 +284,29 @@ export function useVoiceRecording({
           const cleanedData = applyNoiseReduction(channelData, 0.0001);
 
           // Debug: Check audio data before and after processing
-          const rawMax = Math.max(...Array.from(channelData).map(Math.abs));
-          const cleanedMax = Math.max(...Array.from(cleanedData).map(Math.abs));
+          // Use loops instead of Math.max(...spread) to avoid stack overflow on large arrays
+          let rawMax = 0;
+          for (let i = 0; i < channelData.length; i++) {
+            const v = Math.abs(channelData[i]);
+            if (v > rawMax) rawMax = v;
+          }
+          let cleanedMax = 0;
+          let cleanedNonZero = 0;
+          for (let i = 0; i < cleanedData.length; i++) {
+            const v = Math.abs(cleanedData[i]);
+            if (v > cleanedMax) cleanedMax = v;
+            if (v > 0.00001) cleanedNonZero++;
+          }
+          let rawNonZero = 0;
+          for (let i = 0; i < channelData.length; i++) {
+            if (Math.abs(channelData[i]) > 0.00001) rawNonZero++;
+          }
           console.log("Audio processing debug:", {
             rawSamples: Array.from(channelData.slice(0, 5)),
             rawMax,
-            rawNonZero: Array.from(channelData).filter(
-              (s) => Math.abs(s) > 0.00001
-            ).length,
+            rawNonZero,
             cleanedMax,
-            cleanedNonZero: Array.from(cleanedData).filter(
-              (s) => Math.abs(s) > 0.00001
-            ).length,
+            cleanedNonZero,
           });
 
           onRecordingComplete?.(cleanedData);
@@ -280,10 +318,25 @@ export function useVoiceRecording({
             isLast: true,
           };
           onAudioChunk?.(finalChunk);
+
+          // Close the decode context if we created a new one
+          if (decodeCtx !== ctx) {
+            try {
+              decodeCtx.close();
+            } catch (_) {}
+          }
         } catch (error) {
           console.error("Error processing final audio:", error);
           // Fallback to empty audio if processing fails
           onRecordingComplete?.(new Float32Array(0));
+        } finally {
+          // Close the original audioContext if still open
+          if (ctx && ctx.state !== "closed") {
+            try {
+              ctx.close();
+            } catch (_) {}
+          }
+          audioContextRef.current = null;
         }
       };
 
@@ -309,7 +362,7 @@ export function useVoiceRecording({
 
       if (mediaRecorder.state !== "recording") {
         throw new Error(
-          `MediaRecorder failed to start. State: ${mediaRecorder.state}`
+          `MediaRecorder failed to start. State: ${mediaRecorder.state}`,
         );
       }
 
@@ -355,23 +408,21 @@ export function useVoiceRecording({
     updateAudioLevel,
   ]);
 
-  // Stop recording
+  // Stop recording — only signals MediaRecorder to stop and cancels timers.
+  // All resource cleanup (stream, blobs, audioContext) happens in the onstop handler
+  // to avoid a race condition where blobs are cleared before they can be processed.
   const stopRecording = useCallback(() => {
-    if (mediaRecorderRef.current && recordingState.isRecording) {
+    if (!recordingState.isRecording) return;
+
+    if (
+      mediaRecorderRef.current &&
+      mediaRecorderRef.current.state === "recording"
+    ) {
       mediaRecorderRef.current.stop();
     }
 
-    // Clean up
-    if (streamRef.current) {
-      streamRef.current.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    }
-
-    if (audioContextRef.current) {
-      audioContextRef.current.close();
-      audioContextRef.current = null;
-    }
-
+    // Stop timers and animation — but do NOT clear blobs, stream, or audioContext.
+    // The onstop handler needs those to process and decode the audio.
     if (animationFrameRef.current) {
       cancelAnimationFrame(animationFrameRef.current);
     }
@@ -380,17 +431,6 @@ export function useVoiceRecording({
       clearInterval(durationIntervalRef.current);
       durationIntervalRef.current = null;
     }
-
-    setRecordingState({
-      isRecording: false,
-      isPaused: false,
-      duration: 0,
-      audioLevel: 0,
-    });
-
-    analyserRef.current = null;
-    mediaRecorderRef.current = null;
-    recordedBlobsRef.current = [];
   }, [recordingState.isRecording]);
 
   // Pause recording
@@ -432,12 +472,36 @@ export function useVoiceRecording({
     return `${minutes}:${remainingSeconds.toString().padStart(2, "0")}`;
   }, []);
 
-  // Cleanup on unmount
+  // Cleanup on unmount only — use refs directly to avoid re-running on every
+  // stopRecording reference change (which was killing the stream mid-recording)
   useEffect(() => {
     return () => {
-      stopRecording();
+      // Direct ref-based cleanup for unmount
+      if (
+        mediaRecorderRef.current &&
+        mediaRecorderRef.current.state === "recording"
+      ) {
+        try {
+          mediaRecorderRef.current.stop();
+        } catch (_) {}
+      }
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+      }
+      if (audioContextRef.current) {
+        try {
+          audioContextRef.current.close();
+        } catch (_) {}
+      }
+      if (animationFrameRef.current) {
+        cancelAnimationFrame(animationFrameRef.current);
+      }
+      if (durationIntervalRef.current) {
+        clearInterval(durationIntervalRef.current);
+      }
     };
-  }, [stopRecording]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return {
     // State
