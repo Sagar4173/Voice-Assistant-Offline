@@ -22,24 +22,13 @@ class MyDocument extends Document {
             name="msapplication-config"
             content="/icons/browserconfig.xml"
           />
-          <meta name="msapplication-TileColor" content="#3B82F6" />
+          <meta name="msapplication-TileColor" content="#00d4ff" />
           <meta name="msapplication-tap-highlight" content="no" />
-          <meta name="theme-color" content="#3B82F6" />
+          <meta name="theme-color" content="#0a0a0f" />
 
-          <link rel="apple-touch-icon" href="/icons/icon-192x192.svg" />
           <link
             rel="apple-touch-icon"
-            sizes="152x152"
-            href="/icons/icon-192x192.svg"
-          />
-          <link
-            rel="apple-touch-icon"
-            sizes="180x180"
-            href="/icons/icon-192x192.svg"
-          />
-          <link
-            rel="apple-touch-icon"
-            sizes="167x167"
+            sizes="192x192"
             href="/icons/icon-192x192.svg"
           />
 
@@ -59,7 +48,7 @@ class MyDocument extends Document {
           <link
             rel="mask-icon"
             href="/icons/icon-192x192.svg"
-            color="#3B82F6"
+            color="#00d4ff"
           />
           <link rel="shortcut icon" href="/favicon.svg" />
 
@@ -73,37 +62,6 @@ class MyDocument extends Document {
           <link
             href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Orbitron:wght@400;500;600;700;800;900&display=swap"
             rel="stylesheet"
-          />
-
-          <meta name="twitter:card" content="summary" />
-          <meta
-            name="twitter:url"
-            content="https://voice-assistant.example.com"
-          />
-          <meta name="twitter:title" content="Voice Assistant" />
-          <meta
-            name="twitter:description"
-            content="Offline-first voice assistant with real-time speech processing"
-          />
-          <meta
-            name="twitter:image"
-            content="https://voice-assistant.example.com/icons/icon-192x192.svg"
-          />
-          <meta name="twitter:creator" content="@yourtwitterhandle" />
-          <meta property="og:type" content="website" />
-          <meta property="og:title" content="Voice Assistant" />
-          <meta
-            property="og:description"
-            content="Offline-first voice assistant with real-time speech processing"
-          />
-          <meta property="og:site_name" content="Voice Assistant" />
-          <meta
-            property="og:url"
-            content="https://voice-assistant.example.com"
-          />
-          <meta
-            property="og:image"
-            content="https://voice-assistant.example.com/icons/icon-192x192.svg"
           />
         </Head>
         <body>

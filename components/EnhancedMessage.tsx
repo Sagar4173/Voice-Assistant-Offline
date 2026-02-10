@@ -10,12 +10,14 @@ import {
   MoreHorizontal,
   Sparkles,
   Zap,
+  Trash2,
 } from "lucide-react";
 import { ConversationMessage } from "@/types";
 
 interface EnhancedMessageProps {
   message: ConversationMessage;
   onPlayAudio?: (text: string) => Promise<void>;
+  onDelete?: (id: string) => void;
   isPlaying?: boolean;
   className?: string;
 }
@@ -23,12 +25,15 @@ interface EnhancedMessageProps {
 export default function EnhancedMessage({
   message,
   onPlayAudio,
+  onDelete,
   isPlaying = false,
   className = "",
 }: EnhancedMessageProps) {
   const [copied, setCopied] = useState(false);
   const [isHovered, setIsHovered] = useState(false);
+  const [showMoreMenu, setShowMoreMenu] = useState(false);
   const messageRef = useRef<HTMLDivElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   const isUser = message.type === "user";
   const isAssistant = message.type === "assistant";
@@ -58,6 +63,19 @@ export default function EnhancedMessage({
       });
     }
   }, []);
+
+  // Close more menu when clicking outside
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+        setShowMoreMenu(false);
+      }
+    };
+    if (showMoreMenu) {
+      document.addEventListener("mousedown", handleClickOutside);
+    }
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, [showMoreMenu]);
 
   return (
     <div
@@ -176,13 +194,57 @@ export default function EnhancedMessage({
               )}
 
               {/* More Actions */}
-              <button
-                className="group/btn relative p-2 bg-dark-800/60 hover:bg-dark-700/60 rounded-lg border border-dark-600/50 hover:border-neon-purple/50 transition-all duration-200 backdrop-blur-sm"
-                title="More actions"
-              >
-                <div className="absolute inset-0 bg-gradient-to-r from-neon-purple/10 to-neon-pink/10 rounded-lg opacity-0 group-hover/btn:opacity-100 transition-opacity duration-200"></div>
-                <MoreHorizontal className="w-4 h-4 text-gray-400 group-hover/btn:text-neon-purple relative z-10 transition-colors duration-200" />
-              </button>
+              <div className="relative" ref={menuRef}>
+                <button
+                  onClick={() => setShowMoreMenu(!showMoreMenu)}
+                  className="group/btn relative p-2 bg-dark-800/60 hover:bg-dark-700/60 rounded-lg border border-dark-600/50 hover:border-neon-purple/50 transition-all duration-200 backdrop-blur-sm"
+                  title="More actions"
+                >
+                  <div className="absolute inset-0 bg-gradient-to-r from-neon-purple/10 to-neon-pink/10 rounded-lg opacity-0 group-hover/btn:opacity-100 transition-opacity duration-200"></div>
+                  <MoreHorizontal className="w-4 h-4 text-gray-400 group-hover/btn:text-neon-purple relative z-10 transition-colors duration-200" />
+                </button>
+
+                {showMoreMenu && (
+                  <div
+                    className={`absolute bottom-full mb-1 ${isUser ? "right-0" : "left-0"} bg-dark-800/95 backdrop-blur-xl border border-dark-600/50 rounded-lg shadow-xl shadow-black/30 py-1 min-w-[140px] z-20`}
+                  >
+                    <button
+                      onClick={() => {
+                        copyToClipboard();
+                        setShowMoreMenu(false);
+                      }}
+                      className="w-full flex items-center space-x-2 px-3 py-2 text-sm text-gray-300 hover:text-white hover:bg-dark-600/50 transition-colors"
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copy</span>
+                    </button>
+                    {isAssistant && onPlayAudio && (
+                      <button
+                        onClick={() => {
+                          handlePlayAudio();
+                          setShowMoreMenu(false);
+                        }}
+                        className="w-full flex items-center space-x-2 px-3 py-2 text-sm text-gray-300 hover:text-white hover:bg-dark-600/50 transition-colors"
+                      >
+                        <Volume2 className="w-3.5 h-3.5" />
+                        <span>Read aloud</span>
+                      </button>
+                    )}
+                    {onDelete && (
+                      <button
+                        onClick={() => {
+                          onDelete(message.id);
+                          setShowMoreMenu(false);
+                        }}
+                        className="w-full flex items-center space-x-2 px-3 py-2 text-sm text-red-400 hover:text-red-300 hover:bg-dark-600/50 transition-colors"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Delete</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           </div>
         </div>

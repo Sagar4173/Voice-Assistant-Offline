@@ -2,22 +2,9 @@
 const nextConfig = {
   reactStrictMode: true,
 
-  // Enhanced headers for better WASM and Worker support
+  // Enhanced headers for WASM and Worker support
   headers: async () => {
     return [
-      {
-        source: "/:path*",
-        headers: [
-          {
-            key: "Cross-Origin-Embedder-Policy",
-            value: "require-corp",
-          },
-          {
-            key: "Cross-Origin-Opener-Policy",
-            value: "same-origin",
-          },
-        ],
-      },
       {
         source: "/workers/:path*",
         headers: [
@@ -74,16 +61,6 @@ const nextConfig = {
     }
 
     return config;
-  },
-
-  // Enable service worker
-  async rewrites() {
-    return [
-      {
-        source: "/sw.js",
-        destination: "/sw.js",
-      },
-    ];
   },
 };
 

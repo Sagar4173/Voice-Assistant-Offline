@@ -8,7 +8,6 @@ import {
   getWorkerCapabilities,
 } from "@/utils/workerHelpers";
 import { ttsEngine } from "@/utils/ttsEngine";
-import { webSpeechSTT } from "@/utils/webSpeechSTT";
 
 interface UseWebWorkersOptions {
   sttWorkerPath?: string;
@@ -44,118 +43,14 @@ export function useWebWorkers({
     statusRef.current = status;
   }, [status]);
 
-  // Initialize workers
-  const initializeWorkers = useCallback(async () => {
-    // Prevent multiple simultaneous initializations
-    if (initializationPromiseRef.current) {
-      console.log("Workers already initializing, waiting for completion...");
-      return initializationPromiseRef.current;
-    }
-
-    // Don't re-initialize if workers are already ready
-    if (
-      statusRef.current.stt === "ready" &&
-      statusRef.current.tts === "ready"
-    ) {
-      return;
-    }
-
-    if (!capabilities.webWorkers) {
-      const error = new Error("Web Workers are not supported in this browser");
-      setError(error.message);
-      onError?.(error);
-      return;
-    }
-
-    const initPromise = (async () => {
-      try {
-        setStatus({ stt: "initializing", tts: "initializing" });
-        setError(null);
-
-        // Clean up existing workers first
-        if (sttWorkerRef.current) {
-          terminateWorker(sttWorkerRef.current);
-          sttWorkerRef.current = null;
-        }
-        if (ttsWorkerRef.current) {
-          terminateWorker(ttsWorkerRef.current);
-          ttsWorkerRef.current = null;
-        }
-
-        console.log("Starting worker initialization...");
-
-        // Initialize STT Worker
-        const sttWorker = createWorkerWithFallback(sttWorkerPath, () => {
-          setStatus((prev) => ({ ...prev, stt: "error" }));
-        });
-
-        if (sttWorker) {
-          sttWorkerRef.current = sttWorker;
-
-          try {
-            await initializeSTTWorker(sttWorker, sttModelPath);
-            setStatus((prev) => ({ ...prev, stt: "ready" }));
-            console.log("STT worker initialized successfully");
-          } catch (error) {
-            console.error("STT worker initialization failed:", error);
-            setStatus((prev) => ({ ...prev, stt: "error" }));
-          }
-        } else {
-          setStatus((prev) => ({ ...prev, stt: "error" }));
-        }
-
-        // Initialize TTS Worker
-        const ttsWorker = createWorkerWithFallback(ttsWorkerPath, () => {
-          setStatus((prev) => ({ ...prev, tts: "error" }));
-        });
-
-        if (ttsWorker) {
-          ttsWorkerRef.current = ttsWorker;
-
-          try {
-            await initializeTTSWorker(ttsWorker, ttsModelPath);
-            setStatus((prev) => ({ ...prev, tts: "ready" }));
-            console.log("TTS worker initialized successfully");
-          } catch (error) {
-            console.error("TTS worker initialization failed:", error);
-            setStatus((prev) => ({ ...prev, tts: "error" }));
-          }
-        } else {
-          setStatus((prev) => ({ ...prev, tts: "error" }));
-        }
-
-        console.log("Worker initialization completed");
-      } catch (error) {
-        const err = error as Error;
-        setError(err.message);
-        setStatus({ stt: "error", tts: "error" });
-        onError?.(err);
-      } finally {
-        initializationPromiseRef.current = null;
-      }
-    })();
-
-    initializationPromiseRef.current = initPromise;
-    return initPromise;
-  }, [
-    capabilities.webWorkers,
-    sttWorkerPath,
-    ttsWorkerPath,
-    sttModelPath,
-    ttsModelPath,
-    onError,
-  ]);
-
-  // Memoized initialization function
+  // Initialize workers (with guard to prevent re-initialization)
   const initializeWorkersOnce = useCallback(async () => {
     if (initializedRef.current) {
-      console.log("useWebWorkers: Already initialized, skipping");
       return;
     }
 
     // Prevent multiple simultaneous initializations
     if (initializationPromiseRef.current) {
-      console.log("Workers already initializing, waiting for completion...");
       return initializationPromiseRef.current;
     }
 
@@ -201,7 +96,7 @@ export function useWebWorkers({
           } catch (error) {
             console.warn(
               "STT worker initialization failed, continuing with Web Speech API fallback:",
-              error
+              error,
             );
             setStatus((prev) => ({ ...prev, stt: "fallback" }));
             // Don't throw - we have Web Speech API as fallback
@@ -209,7 +104,7 @@ export function useWebWorkers({
           }
         } else {
           console.warn(
-            "STT worker creation failed, using Web Speech API fallback"
+            "STT worker creation failed, using Web Speech API fallback",
           );
           setStatus((prev) => ({ ...prev, stt: "fallback" }));
         }
@@ -227,12 +122,18 @@ export function useWebWorkers({
             setStatus((prev) => ({ ...prev, tts: "ready" }));
             console.log("TTS worker initialized successfully");
           } catch (error) {
-            console.error("TTS worker initialization failed:", error);
-            setStatus((prev) => ({ ...prev, tts: "error" }));
-            // Don't throw here - at least one worker might be working
+            console.warn(
+              "TTS worker initialization failed, using Web Speech API fallback:",
+              error,
+            );
+            setStatus((prev) => ({ ...prev, tts: "fallback" }));
+            // Don't throw - Web Speech API ttsEngine handles synthesis
           }
         } else {
-          setStatus((prev) => ({ ...prev, tts: "error" }));
+          console.warn(
+            "TTS worker creation failed, using Web Speech API fallback",
+          );
+          setStatus((prev) => ({ ...prev, tts: "fallback" }));
         }
 
         console.log("Worker initialization completed");
@@ -269,10 +170,13 @@ export function useWebWorkers({
     setCapabilities(newCapabilities);
   }, []);
 
-  // Process audio with STT worker
+  // Process audio with STT worker (works in both "ready" and "fallback" modes)
   const processAudio = useCallback(
     async (audioData: Float32Array): Promise<string> => {
-      if (!sttWorkerRef.current || status.stt !== "ready") {
+      if (!sttWorkerRef.current) {
+        throw new Error("STT worker is not available");
+      }
+      if (status.stt !== "ready" && status.stt !== "fallback") {
         throw new Error("STT worker is not ready");
       }
 
@@ -305,55 +209,10 @@ export function useWebWorkers({
               const text = payload.text || "";
               console.log("processAudio: Extracted text:", text);
 
-              // If worker returns empty text and Web Speech API is available, try fallback
-              if (!text.trim() && webSpeechSTT.isSupported()) {
-                console.log(
-                  "processAudio: Worker returned empty text, trying Web Speech API fallback"
-                );
-
-                // Use Web Speech API as fallback
-                webSpeechSTT
-                  .recognizeFromAudio(audioData)
-                  .then((result) => {
-                    console.log("processAudio: Web Speech API result:", result);
-                    resolve(result.text);
-                  })
-                  .catch((fallbackError) => {
-                    console.warn(
-                      "processAudio: Web Speech API fallback failed:",
-                      fallbackError
-                    );
-                    resolve(""); // Return empty string rather than throwing error
-                  });
-              } else {
-                resolve(text);
-              }
+              // Return whatever text the worker produced (may be empty)
+              resolve(text);
             } else if (type === "ERROR") {
-              // If worker errors and Web Speech API is available, try fallback
-              if (webSpeechSTT.isSupported()) {
-                console.log(
-                  "processAudio: Worker error, trying Web Speech API fallback"
-                );
-
-                webSpeechSTT
-                  .recognizeFromAudio(audioData)
-                  .then((result) => {
-                    console.log(
-                      "processAudio: Web Speech API fallback result:",
-                      result
-                    );
-                    resolve(result.text);
-                  })
-                  .catch((fallbackError) => {
-                    console.warn(
-                      "processAudio: Web Speech API fallback failed:",
-                      fallbackError
-                    );
-                    reject(new Error(payload.error || "STT processing failed"));
-                  });
-              } else {
-                reject(new Error(payload.error || "STT processing failed"));
-              }
+              reject(new Error(payload.error || "STT processing failed"));
             }
           }
         };
@@ -372,7 +231,7 @@ export function useWebWorkers({
         }, 30000);
       });
     },
-    [status.stt]
+    [status.stt],
   );
 
   // Synthesize speech with real TTS engine
@@ -380,14 +239,13 @@ export function useWebWorkers({
     async (text: string, voiceSettings?: any): Promise<ArrayBuffer> => {
       try {
         console.log(
-          "synthesizeSpeech: Starting real TTS synthesis for:",
-          text.substring(0, 50) + "..."
+          "synthesizeSpeech: Starting TTS synthesis for:",
+          text.substring(0, 50) + "...",
         );
 
-        // Initialize TTS engine if not already initialized
+        // Always try the TTS engine first (Web Speech API - works in all modes)
         await ttsEngine.initialize();
 
-        // Use real Web Speech API for synthesis
         const audioBuffer = await ttsEngine.synthesize(text, {
           rate: voiceSettings?.speed || 1.0,
           pitch: voiceSettings?.pitch || 1.0,
@@ -395,53 +253,14 @@ export function useWebWorkers({
           voice: voiceSettings?.voice || "en-US",
         });
 
-        console.log("synthesizeSpeech: Real TTS synthesis completed");
+        console.log("synthesizeSpeech: TTS synthesis completed");
         return audioBuffer.buffer as ArrayBuffer;
       } catch (error) {
-        console.error(
-          "synthesizeSpeech: Real TTS failed, falling back to worker coordination:",
-          error
-        );
-
-        // Fallback to worker coordination if real TTS fails
-        if (!ttsWorkerRef.current || status.tts !== "ready") {
-          throw new Error("TTS engine and worker are not ready");
-        }
-
-        return new Promise((resolve, reject) => {
-          const worker = ttsWorkerRef.current!;
-          const messageId = Math.random().toString(36).substring(2);
-
-          const handleMessage = (event: MessageEvent) => {
-            const { type, payload, id } = event.data;
-
-            if (id === messageId) {
-              worker.removeEventListener("message", handleMessage);
-
-              if (type === "AUDIO_READY") {
-                resolve(payload.audioBuffer);
-              } else if (type === "ERROR") {
-                reject(new Error(payload.error || "TTS synthesis failed"));
-              }
-            }
-          };
-
-          worker.addEventListener("message", handleMessage);
-          worker.postMessage({
-            type: "SYNTHESIZE",
-            payload: { text, voiceSettings },
-            id: messageId,
-          });
-
-          // Timeout after 30 seconds
-          setTimeout(() => {
-            worker.removeEventListener("message", handleMessage);
-            reject(new Error("TTS synthesis timeout"));
-          }, 30000);
-        });
+        console.error("synthesizeSpeech: TTS engine failed:", error);
+        throw new Error(`Speech synthesis failed: ${error}`);
       }
     },
-    [status.tts]
+    [],
   );
 
   // Restart workers if they fail
@@ -505,7 +324,7 @@ export function useWebWorkers({
     areWorkersReady,
 
     // Actions
-    initializeWorkers,
+    initializeWorkers: initializeWorkersOnce,
     processAudio,
     synthesizeSpeech,
     restartWorkers,

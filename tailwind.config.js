@@ -39,6 +39,7 @@ module.exports = {
           pink: "#ff10f0",
           yellow: "#ffff00",
           orange: "#ff6b35",
+          cyan: "#00ffff",
         },
         // Enhanced Voice Assistant Colors
         "voice-primary": "#00d4ff",
@@ -72,6 +73,7 @@ module.exports = {
         "scale-in": "scaleIn 0.3s ease-out",
         shimmer: "shimmer 2s infinite",
         "gradient-xy": "gradientXY 3s ease infinite",
+        "gradient-flow": "gradientFlow 4s ease infinite",
         "border-dance": "borderDance 4s linear infinite",
         "cyber-glow": "cyberGlow 2s ease-in-out infinite alternate",
       },
@@ -148,6 +150,14 @@ module.exports = {
               "0 0 20px #00d4ff, 0 0 40px rgba(0, 212, 255, 0.3), inset 0 0 10px rgba(0, 212, 255, 0.2)",
             borderColor: "#10ff94",
           },
+        },
+        gradientFlow: {
+          "0%": { backgroundPosition: "0% 50%", backgroundSize: "200% 200%" },
+          "50%": {
+            backgroundPosition: "100% 50%",
+            backgroundSize: "200% 200%",
+          },
+          "100%": { backgroundPosition: "0% 50%", backgroundSize: "200% 200%" },
         },
       },
       backgroundImage: {

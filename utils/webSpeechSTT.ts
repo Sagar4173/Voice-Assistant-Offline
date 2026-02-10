@@ -1,5 +1,8 @@
 // Web Speech API fallback for speech recognition
 // This file provides real speech recognition when Whisper WASM is not available
+// NOTE: Web Speech API works with live microphone input only — it cannot process
+// pre-recorded Float32Array audio buffers. All methods ultimately start a live
+// microphone recognition session.
 
 interface SpeechRecognitionResult {
   text: string;
@@ -28,7 +31,6 @@ export class WebSpeechSTT {
       (window as any).webkitSpeechRecognition;
 
     if (!SpeechRecognition) {
-      // Debug: Web Speech API not supported
       return;
     }
 
@@ -50,6 +52,7 @@ export class WebSpeechSTT {
           isFinal: result.isFinal,
         });
         this.currentResolve = null;
+        this.currentReject = null;
       }
     };
 
@@ -57,9 +60,10 @@ export class WebSpeechSTT {
       console.error("WebSpeechSTT: Recognition error:", event.error);
       if (this.currentReject) {
         this.currentReject(
-          new Error(`Speech recognition error: ${event.error}`)
+          new Error(`Speech recognition error: ${event.error}`),
         );
         this.currentReject = null;
+        this.currentResolve = null;
       }
     };
 
@@ -68,12 +72,11 @@ export class WebSpeechSTT {
     };
   }
 
-  async recognizeFromAudio(
-    audioData: Float32Array
-  ): Promise<SpeechRecognitionResult> {
-    // For Web Speech API, we need to start recognition and let the user speak
-    // We can't process pre-recorded audio directly
-
+  /**
+   * Start a live microphone recognition session.
+   * Returns a promise that resolves when the user finishes speaking.
+   */
+  async recognizeLive(): Promise<SpeechRecognitionResult> {
     if (!this.recognition) {
       throw new Error("Speech recognition not available");
     }
@@ -91,19 +94,34 @@ export class WebSpeechSTT {
         this.isListening = true;
         this.recognition.start();
 
-        // Set a timeout to ensure we don't wait forever
+        // Timeout after 10 seconds
         setTimeout(() => {
           if (this.isListening && this.currentReject) {
             this.currentReject(new Error("Speech recognition timeout"));
             this.currentReject = null;
-            this.recognition.stop();
+            this.currentResolve = null;
+            try {
+              this.recognition.stop();
+            } catch (_) {}
           }
-        }, 10000); // 10 second timeout
+        }, 10000);
       } catch (error) {
+        this.currentResolve = null;
         this.currentReject = null;
         reject(new Error(`Failed to start speech recognition: ${error}`));
       }
     });
+  }
+
+  /**
+   * @deprecated Use recognizeLive() instead.
+   * Web Speech API cannot process pre-recorded audio buffers.
+   * This method ignores the audioData parameter and starts a live mic session.
+   */
+  async recognizeFromAudio(
+    _audioData: Float32Array,
+  ): Promise<SpeechRecognitionResult> {
+    return this.recognizeLive();
   }
 
   isSupported(): boolean {
@@ -117,7 +135,9 @@ export class WebSpeechSTT {
 
   stop() {
     if (this.recognition && this.isListening) {
-      this.recognition.stop();
+      try {
+        this.recognition.stop();
+      } catch (_) {}
     }
   }
 }
@@ -140,8 +160,13 @@ export const webSpeechSTT = {
     );
   },
 
+  recognizeLive(): Promise<SpeechRecognitionResult> {
+    return this.getInstance().recognizeLive();
+  },
+
+  /** @deprecated Use recognizeLive() */
   recognizeFromAudio(
-    audioData: Float32Array
+    audioData: Float32Array,
   ): Promise<SpeechRecognitionResult> {
     return this.getInstance().recognizeFromAudio(audioData);
   },

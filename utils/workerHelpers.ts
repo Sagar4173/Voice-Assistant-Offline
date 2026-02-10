@@ -6,81 +6,73 @@ import { WorkerMessage, STTWorkerMessage, TTSWorkerMessage } from "@/types";
 export function postWorkerMessage<T = any>(
   worker: Worker,
   message: WorkerMessage,
-  timeout = 30000
+  timeout = 30000,
 ): Promise<T> {
   return new Promise((resolve, reject) => {
     const messageId = Math.random().toString(36).substring(2);
     const messageWithId = { ...message, id: messageId };
     const workerId = (worker as any).__workerId || "unknown";
+    let settled = false;
 
-    // Debug: Worker message sending
-
-    // Store the original message handlers to restore them later
-    const originalOnMessage = worker.onmessage;
-    const originalOnError = worker.onerror;
+    const cleanup = () => {
+      worker.removeEventListener("message", handleMessage);
+      worker.removeEventListener("error", handleError);
+    };
 
     const timeoutId = setTimeout(() => {
-      // Restore original handlers
-      worker.onmessage = originalOnMessage;
-      worker.onerror = originalOnError;
+      if (settled) return;
+      settled = true;
+      cleanup();
       console.error(
-        `Worker message timeout after ${timeout}ms - Type: ${message.type}, ID: ${messageId}, Worker: ${workerId}`
+        `Worker message timeout after ${timeout}ms - Type: ${message.type}, ID: ${messageId}, Worker: ${workerId}`,
       );
       reject(
         new Error(
-          `Worker message timeout after ${timeout}ms - Type: ${message.type}`
-        )
+          `Worker message timeout after ${timeout}ms - Type: ${message.type}`,
+        ),
       );
     }, timeout);
 
     const handleMessage = (event: MessageEvent) => {
       const response = event.data;
-      // Debug: Worker response received
+      if (!response || response.id !== messageId) return;
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeoutId);
+      cleanup();
 
-      if (response.id === messageId) {
-        clearTimeout(timeoutId);
-        // Restore original handlers
-        worker.onmessage = originalOnMessage;
-        worker.onerror = originalOnError;
-
-        if (response.type === "ERROR") {
-          console.error(`Worker error response:`, response.payload);
-          reject(new Error(response.payload?.error || "Worker error"));
-        } else if (
-          response.type === "RESULT" ||
-          response.type === "AUDIO_READY"
-        ) {
-          // Debug: Worker success
-          resolve(response.payload);
-        } else {
-          // Debug: Worker other response
-          resolve(response.payload);
-        }
+      if (response.type === "ERROR") {
+        console.error(`Worker error response:`, response.payload);
+        reject(new Error(response.payload?.error || "Worker error"));
+      } else {
+        resolve(response.payload);
       }
     };
 
-    const handleError = (error: ErrorEvent) => {
+    const handleError = (event: Event) => {
+      if (settled) return;
+      settled = true;
       clearTimeout(timeoutId);
-      // Restore original handlers
-      worker.onmessage = originalOnMessage;
-      worker.onerror = originalOnError;
+      cleanup();
+      const error = event as ErrorEvent;
       console.error(`Worker error during message handling:`, error);
       reject(new Error(`Worker error: ${error.message}`));
     };
 
-    // Set temporary handlers
-    worker.onmessage = handleMessage;
-    worker.onerror = handleError;
+    // Use addEventListener so we don't clobber existing onmessage/onerror handlers
+    worker.addEventListener("message", handleMessage);
+    worker.addEventListener("error", handleError);
 
     try {
       worker.postMessage(messageWithId);
-      // Debug: Message posted successfully
     } catch (error) {
-      clearTimeout(timeoutId);
-      worker.onmessage = originalOnMessage;
-      worker.onerror = originalOnError;
-      console.error(`Failed to post message to worker:`, error);
-      reject(new Error(`Failed to post message to worker: ${error}`));
+      if (!settled) {
+        settled = true;
+        clearTimeout(timeoutId);
+        cleanup();
+        console.error(`Failed to post message to worker:`, error);
+        reject(new Error(`Failed to post message to worker: ${error}`));
+      }
     }
   });
 }
@@ -90,7 +82,7 @@ export function postWorkerMessage<T = any>(
  */
 export async function initializeSTTWorker(
   worker: Worker,
-  modelPath: string
+  modelPath: string,
 ): Promise<void> {
   const message: STTWorkerMessage = {
     type: "INITIALIZE",
@@ -98,18 +90,18 @@ export async function initializeSTTWorker(
   };
 
   try {
-    await postWorkerMessage(worker, message, 2000); // 2 seconds timeout
+    await postWorkerMessage(worker, message, 15000); // 15 seconds - worker JS needs time to load
     // Debug: STT worker initialized successfully
   } catch (error) {
     // If initialization fails, log but don't break the app
     console.warn(
       "STT worker initialization timed out - this is expected in development. The voice assistant will use Web Speech API instead:",
-      error
+      error,
     );
 
     // Re-throw with a more user-friendly message
     throw new Error(
-      "STT worker initialization timed out - using Web Speech API fallback"
+      "STT worker initialization timed out - using Web Speech API fallback",
     );
   }
 }
@@ -119,7 +111,7 @@ export async function initializeSTTWorker(
  */
 export async function processAudioWithSTT(
   worker: Worker,
-  audioData: Float32Array
+  audioData: Float32Array,
 ): Promise<string> {
   const message: STTWorkerMessage = {
     type: "PROCESS_AUDIO",
@@ -148,7 +140,7 @@ export async function finalizeSTT(worker: Worker): Promise<string> {
  */
 export async function initializeTTSWorker(
   worker: Worker,
-  modelPath: string
+  modelPath: string,
 ): Promise<void> {
   const message: TTSWorkerMessage = {
     type: "INITIALIZE",
@@ -164,7 +156,7 @@ export async function initializeTTSWorker(
 export async function synthesizeSpeech(
   worker: Worker,
   text: string,
-  voiceSettings?: any
+  voiceSettings?: any,
 ): Promise<ArrayBuffer> {
   const message: TTSWorkerMessage = {
     type: "SYNTHESIZE",
@@ -173,7 +165,7 @@ export async function synthesizeSpeech(
 
   const result = await postWorkerMessage<{ audioBuffer: ArrayBuffer }>(
     worker,
-    message
+    message,
   );
   return result.audioBuffer;
 }
@@ -183,7 +175,7 @@ export async function synthesizeSpeech(
  */
 export function createWorkerWithFallback(
   workerPath: string,
-  fallbackFunction?: () => void
+  fallbackFunction?: () => void,
 ): Worker | null {
   try {
     // Debug: Creating worker from path
@@ -197,23 +189,23 @@ export function createWorkerWithFallback(
     const worker = new Worker(cacheBustedPath);
     const workerId = Math.random().toString(36).substring(2);
 
-    // Add immediate message handler to catch worker ready signals
+    // Use addEventListener (not property assignment) so we don't clobber
+    // listeners set by postWorkerMessage
     worker.addEventListener("message", (event) => {
       // Debug: Worker message received
     });
 
-    worker.onerror = (error) => {
-      console.error(`Worker ${workerId} error: ${error.message}`, error);
-      console.error(`Error details:`, {
-        filename: error.filename,
-        lineno: error.lineno,
-        colno: error.colno,
-        error: error.error,
+    worker.addEventListener("error", (error) => {
+      console.error(`Worker ${workerId} load/runtime error:`, {
+        message: (error as ErrorEvent).message,
+        filename: (error as ErrorEvent).filename,
+        lineno: (error as ErrorEvent).lineno,
+        colno: (error as ErrorEvent).colno,
       });
       if (fallbackFunction) {
         fallbackFunction();
       }
-    };
+    });
 
     worker.onmessageerror = (error) => {
       console.error(`Worker ${workerId} message error:`, error);
@@ -284,7 +276,7 @@ export function getWorkerCapabilities(): {
  */
 export async function loadWasmInWorker(
   worker: Worker,
-  wasmPath: string
+  wasmPath: string,
 ): Promise<void> {
   const message = {
     type: "LOAD_WASM",
@@ -301,7 +293,7 @@ export function transferArrayBuffer(
   worker: Worker,
   buffer: ArrayBuffer,
   messageType: string,
-  additionalPayload: any = {}
+  additionalPayload: any = {},
 ): void {
   const message = {
     type: messageType,
@@ -321,7 +313,7 @@ export function transferArrayBuffer(
 export async function batchProcessAudio(
   worker: Worker,
   audioChunks: Float32Array[],
-  onProgress?: (progress: number) => void
+  onProgress?: (progress: number) => void,
 ): Promise<string[]> {
   const results: string[] = [];
 
@@ -352,7 +344,7 @@ export class WorkerPool {
 
   constructor(
     private workerPath: string,
-    private poolSize: number = navigator.hardwareConcurrency || 4
+    private poolSize: number = navigator.hardwareConcurrency || 4,
   ) {}
 
   async initialize(): Promise<void> {

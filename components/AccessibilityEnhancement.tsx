@@ -11,6 +11,7 @@ export default function AccessibilityEnhancement({
 }: AccessibilityEnhancementProps) {
   const { preferences } = useUserPreferences();
   const [announceMessage, setAnnounceMessage] = useState("");
+  const [showHelpDialog, setShowHelpDialog] = useState(false);
   const announcementRef = useRef<HTMLDivElement>(null);
 
   // Live announcements for screen readers
@@ -23,7 +24,7 @@ export default function AccessibilityEnhancement({
         setTimeout(() => setAnnounceMessage(""), 1000);
       }
     },
-    [preferences.screenReaderSupport]
+    [preferences.screenReaderSupport],
   );
 
   // Keyboard navigation enhancement
@@ -44,32 +45,43 @@ export default function AccessibilityEnhancement({
             break;
           case "s":
             event.preventDefault();
-            // Stop recording
-            announce("Stopping voice recording", "assertive");
+            // Stop any ongoing speech synthesis
+            if (typeof window !== "undefined" && window.speechSynthesis) {
+              window.speechSynthesis.cancel();
+            }
+            announce("Stopping voice output", "assertive");
             break;
           case "h":
             event.preventDefault();
-            // Show help
-            announce("Opening help and keyboard shortcuts", "polite");
+            // Toggle help dialog
+            setShowHelpDialog((prev) => !prev);
+            announce("Toggling keyboard shortcuts help", "polite");
             break;
         }
       }
 
       // Escape key handling
       if (event.key === "Escape") {
-        // Close any open modals or stop current operation
+        // Close help dialog if open
+        if (showHelpDialog) {
+          setShowHelpDialog(false);
+        }
+        // Cancel any ongoing speech
+        if (typeof window !== "undefined" && window.speechSynthesis) {
+          window.speechSynthesis.cancel();
+        }
         announce("Operation cancelled", "polite");
       }
     };
 
     document.addEventListener("keydown", handleKeyPress);
     return () => document.removeEventListener("keydown", handleKeyPress);
-  }, [preferences.keyboardNavigation, announce]);
+  }, [preferences.keyboardNavigation, announce, showHelpDialog]);
 
   // Focus management
   useEffect(() => {
     const focusableElements = document.querySelectorAll(
-      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])',
     );
 
     focusableElements.forEach((element, index) => {
@@ -151,15 +163,48 @@ export default function AccessibilityEnhancement({
         {children}
       </div>
 
-      {/* Focus trap for modals */}
-      <div
-        className="fixed inset-0 pointer-events-none"
-        onKeyDown={(e) => {
-          if (e.key === "Tab") {
-            // Custom focus trap logic if needed
-          }
-        }}
-      />
+      {/* Keyboard shortcuts help dialog */}
+      {showHelpDialog && (
+        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+          <div
+            className="bg-dark-800/95 backdrop-blur-xl border border-dark-600/50 rounded-2xl max-w-md w-full p-6 shadow-2xl"
+            role="dialog"
+            aria-label="Keyboard shortcuts"
+          >
+            <h2 className="text-lg font-semibold text-white mb-4">
+              Keyboard Shortcuts
+            </h2>
+            <div className="space-y-3">
+              {[
+                { keys: "Ctrl + R", action: "Start / Stop recording" },
+                { keys: "Ctrl + S", action: "Stop voice output" },
+                { keys: "Ctrl + H", action: "Toggle this help dialog" },
+                { keys: "Escape", action: "Cancel current operation" },
+                { keys: "Tab", action: "Navigate between controls" },
+                { keys: "Enter / Space", action: "Activate button" },
+              ].map((shortcut) => (
+                <div
+                  key={shortcut.keys}
+                  className="flex items-center justify-between py-1"
+                >
+                  <kbd className="px-2 py-1 bg-dark-700 border border-dark-600 rounded text-xs text-neon-blue font-mono">
+                    {shortcut.keys}
+                  </kbd>
+                  <span className="text-sm text-gray-300">
+                    {shortcut.action}
+                  </span>
+                </div>
+              ))}
+            </div>
+            <button
+              onClick={() => setShowHelpDialog(false)}
+              className="mt-6 w-full px-4 py-2 bg-neon-blue text-dark-900 font-semibold rounded-lg hover:bg-neon-blue/90 transition-colors"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
     </>
   );
 }

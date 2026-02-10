@@ -107,7 +107,7 @@ export class OfflineQueue {
 
     this.processing = true;
     console.log(
-      `Offline Queue: Processing ${this.queue.length} queued requests`
+      `Offline Queue: Processing ${this.queue.length} queued requests`,
     );
 
     const requestsToProcess = [...this.queue];
@@ -128,7 +128,7 @@ export class OfflineQueue {
             (request.maxRetries ?? this.options.maxRetries)
           ) {
             console.warn(
-              `Offline Queue: Max retries reached for request ${request.id}, removing from queue`
+              `Offline Queue: Max retries reached for request ${request.id}, removing from queue`,
             );
             this.dequeue(request.id);
           }
@@ -136,7 +136,7 @@ export class OfflineQueue {
       } catch (error) {
         console.error(
           `Offline Queue: Error processing request ${request.id}:`,
-          error
+          error,
         );
         request.retryCount = (request.retryCount ?? 0) + 1;
 
@@ -163,7 +163,7 @@ export class OfflineQueue {
           detail: {
             processedCount: requestsToProcess.length - this.queue.length,
           },
-        })
+        }),
       );
     }
   }
@@ -213,7 +213,7 @@ export class OfflineQueue {
                 response: result,
                 originalData: request.data,
               },
-            })
+            }),
           );
         }
 
@@ -227,19 +227,15 @@ export class OfflineQueue {
     }
   }
 
-  // Process TTS requests
+  // Process TTS requests — handled locally via Web Speech API, always succeeds
   private async processTTSRequest(request: QueuedRequest): Promise<boolean> {
-    // TTS requests are typically handled locally, so they should succeed immediately
-    // This is mainly for consistency and future enhancements
-    console.log("Processing TTS request:", request.data);
+    // TTS uses Web Speech API which works offline — mark as complete
     return true;
   }
 
-  // Process STT requests
+  // Process STT requests — handled locally via Web Speech API, always succeeds
   private async processSTTRequest(request: QueuedRequest): Promise<boolean> {
-    // STT requests are typically handled locally, so they should succeed immediately
-    // This is mainly for consistency and future enhancements
-    console.log("Processing STT request:", request.data);
+    // STT uses Web Speech API which works offline — mark as complete
     return true;
   }
 
@@ -264,7 +260,7 @@ export class OfflineQueue {
       try {
         localStorage.setItem(
           this.options.storageKey,
-          JSON.stringify(this.queue)
+          JSON.stringify(this.queue),
         );
       } catch (error) {
         console.error("Failed to save offline queue to storage:", error);
@@ -280,7 +276,7 @@ export class OfflineQueue {
         if (stored) {
           this.queue = JSON.parse(stored);
           console.log(
-            `Offline Queue: Loaded ${this.queue.length} requests from storage`
+            `Offline Queue: Loaded ${this.queue.length} requests from storage`,
           );
         }
       } catch (error) {
@@ -301,7 +297,7 @@ export const offlineQueue = new OfflineQueue({
 // Helper functions for common operations
 export const queueChatRequest = (
   message: string,
-  conversationHistory: any[]
+  conversationHistory: any[],
 ) => {
   return offlineQueue.enqueue("chat", {
     message,

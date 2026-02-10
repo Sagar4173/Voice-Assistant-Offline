@@ -2,6 +2,7 @@ import type { AppProps } from "next/app";
 import { useEffect } from "react";
 import "@/styles/globals.css";
 import { processOfflineQueue } from "@/utils/offlineQueue";
+import { NotificationProvider } from "@/components/NotificationSystem";
 
 export default function App({ Component, pageProps }: AppProps) {
   useEffect(() => {
@@ -67,5 +68,9 @@ export default function App({ Component, pageProps }: AppProps) {
     };
   }, []);
 
-  return <Component {...pageProps} />;
+  return (
+    <NotificationProvider>
+      <Component {...pageProps} />
+    </NotificationProvider>
+  );
 }

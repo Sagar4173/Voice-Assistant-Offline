@@ -14,9 +14,10 @@ export default function EnhancedHeader({
 }: EnhancedHeaderProps) {
   const { isOnline } = useOfflineStatus();
   const { preferences, updatePreference } = useUserPreferences();
-  const [currentTime, setCurrentTime] = useState(new Date());
+  const [currentTime, setCurrentTime] = useState<Date | null>(null);
 
   useEffect(() => {
+    setCurrentTime(new Date());
     const timer = setInterval(() => setCurrentTime(new Date()), 1000);
     return () => clearInterval(timer);
   }, []);
@@ -87,11 +88,11 @@ export default function EnhancedHeader({
               <div className="hidden lg:flex items-center space-x-2 px-3 py-1 bg-dark-800/40 rounded-lg backdrop-blur-sm border border-dark-600/30">
                 <div className="w-2 h-2 bg-neon-blue rounded-full animate-pulse"></div>
                 <span className="text-sm font-mono text-gray-300">
-                  {currentTime.toLocaleTimeString("en-US", {
+                  {currentTime ? currentTime.toLocaleTimeString("en-US", {
                     hour12: false,
                     hour: "2-digit",
                     minute: "2-digit",
-                  })}
+                  }) : "--:--"}
                 </span>
               </div>
 

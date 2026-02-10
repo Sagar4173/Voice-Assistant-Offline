@@ -129,7 +129,7 @@ export interface PipelineState {
 
 // Environment configuration
 export interface AppConfig {
-  openaiApiKey: string;
+  geminiApiKey: string;
   maxRecordingDuration: number;
   audioSampleRate: number;
   enablePerformanceLogging: boolean;

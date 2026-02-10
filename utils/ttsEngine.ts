@@ -111,30 +111,9 @@ class TTSEngine {
     samples: number,
     sampleRate: number
   ): Float32Array {
-    // Create a buffer that represents the speech synthesis
-    // This is a placeholder since we can't capture the actual Web Speech API output
-    const buffer = new Float32Array(samples);
-
-    // Generate a pattern that represents speech-like audio
-    for (let i = 0; i < samples; i++) {
-      const t = i / sampleRate;
-      const freq1 = 100 + Math.sin(t * 2) * 50; // Fundamental frequency variation
-      const freq2 = freq1 * 2;
-      const freq3 = freq1 * 3;
-
-      // Create speech-like waveform with formants
-      const amplitude = Math.exp(-t * 0.5) * (0.5 + 0.5 * Math.sin(t * 10));
-      const sample =
-        (0.4 * Math.sin(2 * Math.PI * freq1 * t) +
-          0.2 * Math.sin(2 * Math.PI * freq2 * t) +
-          0.1 * Math.sin(2 * Math.PI * freq3 * t)) *
-        amplitude *
-        0.3;
-
-      buffer[i] = sample;
-    }
-
-    return buffer;
+    // Return a silent buffer - actual audio is played by the Web Speech API
+    // This buffer exists only to signal completion and for metrics tracking
+    return new Float32Array(samples);
   }
 
   getAvailableVoices(): SpeechSynthesisVoice[] {

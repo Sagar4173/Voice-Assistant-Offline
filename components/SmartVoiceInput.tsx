@@ -13,6 +13,10 @@ interface SmartVoiceInputProps {
   isProcessing?: boolean;
   disabled?: boolean;
   className?: string;
+  /** Worker-based STT processor from useWebWorkers (handles offline Whisper WASM) */
+  sttProcessAudio?: (audioData: Float32Array) => Promise<string>;
+  /** Current STT worker status */
+  sttStatus?: string;
 }
 
 export default function SmartVoiceInput({
@@ -21,6 +25,8 @@ export default function SmartVoiceInput({
   isProcessing = false,
   disabled = false,
   className = "",
+  sttProcessAudio,
+  sttStatus,
 }: SmartVoiceInputProps) {
   const [isActive, setIsActive] = useState(false);
   const [currentTranscript, setCurrentTranscript] = useState("");
@@ -37,6 +43,8 @@ export default function SmartVoiceInput({
   const { isOnline } = useOfflineStatus();
   const recognitionRef = useRef<any>(null);
   const fallbackTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const recordingStartTimeRef = useRef<number>(0);
+  const MIN_RECORDING_DURATION_MS = 1500; // Minimum 1.5s of audio
 
   // Voice recording hook for fallback
   const {
@@ -99,6 +107,8 @@ export default function SmartVoiceInput({
   // Handle fallback to recording mode
   const handleFallbackToRecording = useCallback(async () => {
     setInputMethod("recording");
+    setIsActive(true); // Keep button active — user needs to click stop
+    recordingStartTimeRef.current = Date.now();
     if (preferences.audioFeedbackEnabled) {
       await audioFeedback.playNotification();
     }
@@ -147,19 +157,23 @@ export default function SmartVoiceInput({
 
     recognition.onerror = (event: any) => {
       console.warn("Real-time recognition failed:", event.error);
-      setIsActive(false);
 
       // Smart fallback to recording mode
       if (event.error === "network" || event.error === "service-not-allowed") {
         console.log("Falling back to recording mode...");
+        // Don't set isActive=false here — handleFallbackToRecording will keep it active
         handleFallbackToRecording();
       } else {
+        setIsActive(false);
         onError?.(new Error(`Voice recognition failed: ${event.error}`));
       }
     };
 
     recognition.onend = () => {
-      setIsActive(false);
+      // Only deactivate if we didn't fall back to recording
+      if (inputMethod !== "recording" && !recordingState.isRecording) {
+        setIsActive(false);
+      }
     };
 
     return recognition;
@@ -168,6 +182,8 @@ export default function SmartVoiceInput({
     onTranscription,
     onError,
     handleFallbackToRecording,
+    inputMethod,
+    recordingState.isRecording,
   ]);
 
   // Handle fallback recording completion
@@ -192,16 +208,49 @@ export default function SmartVoiceInput({
     setInputMethod(null);
   }
 
-  // Process audio with STT worker (placeholder - integrate with existing)
+  // Process recorded audio with STT — sends to Whisper worker (works offline if model loaded)
+  // NOTE: Do NOT call recognizeLive() here — user already recorded, starting a new mic
+  // session would be confusing UX and fails with the same network error anyway.
   async function processAudioWithSTT(audioData: Float32Array): Promise<string> {
-    // This would integrate with your existing worker system
-    // For now, return a placeholder
-    return "Processed with recording mode";
+    // 1. Try the Whisper WASM worker (ready or fallback mode — both can process audio)
+    if (
+      sttProcessAudio &&
+      (sttStatus === "ready" || sttStatus === "fallback")
+    ) {
+      try {
+        const text = await sttProcessAudio(audioData);
+        if (text && text.trim()) {
+          return text;
+        }
+        console.warn("STT worker returned empty result");
+      } catch (error) {
+        console.warn("STT worker processing failed:", error);
+      }
+    }
+
+    // 2. No STT available — show clear error to user
+    if (!capabilities.isOnline) {
+      onError?.(
+        new Error(
+          "Offline speech recognition requires the Whisper AI model. " +
+            "Connect to the internet and reload to download it automatically.",
+        ),
+      );
+    } else {
+      onError?.(
+        new Error(
+          "Speech recognition is temporarily unavailable. " +
+            "The speech service may be unreachable — please check your connection and try again.",
+        ),
+      );
+    }
+    return "";
   }
 
   // Main activation handler
   const handleActivate = useCallback(async () => {
-    if (isActive || disabled || isProcessing) return;
+    if (isActive || disabled || isProcessing || recordingState.isRecording)
+      return;
 
     // Smart method selection
     const selectedMethod = selectBestMethod();
@@ -223,7 +272,7 @@ export default function SmartVoiceInput({
           fallbackTimeoutRef.current = setTimeout(() => {
             if (isActive && !currentTranscript) {
               console.log(
-                "No transcription after 5s, falling back to recording..."
+                "No transcription after 5s, falling back to recording...",
               );
               recognition.stop();
               handleFallbackToRecording();
@@ -235,6 +284,8 @@ export default function SmartVoiceInput({
         }
       } else {
         // Start with recording mode
+        setIsActive(true);
+        recordingStartTimeRef.current = Date.now();
         startFallbackRecording();
       }
     } catch (error) {
@@ -252,11 +303,25 @@ export default function SmartVoiceInput({
     startFallbackRecording,
     currentTranscript,
     onError,
+    recordingState.isRecording,
   ]);
 
   // Stop handler
   const handleStop = useCallback(async () => {
-    if (!isActive) return;
+    if (!isActive && !recordingState.isRecording) return;
+
+    // Enforce minimum recording duration to avoid 60ms stub recordings
+    if (recordingState.isRecording && recordingStartTimeRef.current > 0) {
+      const elapsed = Date.now() - recordingStartTimeRef.current;
+      if (elapsed < MIN_RECORDING_DURATION_MS) {
+        const remaining = MIN_RECORDING_DURATION_MS - elapsed;
+        console.log(
+          `Recording too short (${elapsed}ms), waiting ${remaining}ms more...`,
+        );
+        setTimeout(() => handleStop(), remaining);
+        return;
+      }
+    }
 
     if (preferences.audioFeedbackEnabled) {
       await audioFeedback.playRecordingStop();
@@ -289,6 +354,9 @@ export default function SmartVoiceInput({
 
   // Get status message
   const getStatusMessage = () => {
+    if (recordingState.isRecording) {
+      return "Recording... click to stop";
+    }
     if (!isActive) {
       return "Click to start speaking";
     }
@@ -305,6 +373,7 @@ export default function SmartVoiceInput({
 
   // Get status color
   const getStatusColor = () => {
+    if (recordingState.isRecording) return "text-red-600";
     if (!isActive) return "text-gray-500";
 
     switch (inputMethod) {
@@ -319,6 +388,9 @@ export default function SmartVoiceInput({
 
   const canUseVoice =
     capabilities.hasWebSpeech || capabilities.hasMediaRecorder;
+
+  // Derived active state: true if isActive OR recording is running
+  const showActive = isActive || recordingState.isRecording;
 
   if (!canUseVoice) {
     return (
@@ -344,7 +416,7 @@ export default function SmartVoiceInput({
         {/* Outer glow ring */}
         <div
           className={`absolute inset-0 rounded-full transition-all duration-500 ${
-            isActive
+            showActive
               ? "animate-ping bg-red-400/30 scale-150"
               : "bg-neon-blue/20 scale-125 animate-pulse"
           }`}
@@ -353,12 +425,12 @@ export default function SmartVoiceInput({
         {/* Middle ring */}
         <div
           className={`absolute inset-0 rounded-full transition-all duration-300 ${
-            isActive ? "bg-red-500/40 scale-110" : "bg-neon-blue/30 scale-105"
+            showActive ? "bg-red-500/40 scale-110" : "bg-neon-blue/30 scale-105"
           }`}
         ></div>
 
         <button
-          onClick={isActive ? handleStop : handleActivate}
+          onClick={showActive ? handleStop : handleActivate}
           disabled={disabled || isProcessing}
           className={`
             relative w-24 h-24 sm:w-32 sm:h-32 md:w-36 md:h-36 rounded-full 
@@ -368,12 +440,12 @@ export default function SmartVoiceInput({
             disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none
             touch-manipulation select-none overflow-hidden
             ${
-              isActive
+              showActive
                 ? "bg-gradient-to-r from-red-500 via-red-600 to-red-700 hover:from-red-600 hover:via-red-700 hover:to-red-800 text-white focus:ring-red-300 shadow-red-500/50"
                 : "bg-gradient-to-r from-neon-blue via-blue-500 to-neon-purple hover:from-blue-600 hover:via-blue-600 hover:to-purple-600 text-white focus:ring-blue-300 shadow-neon-blue/50"
             }
           `}
-          title={isActive ? "Stop Recording" : "Start Voice Input"}
+          title={showActive ? "Stop Recording" : "Start Voice Input"}
           data-testid="smart-voice-button"
         >
           {/* Inner gradient overlay */}
@@ -383,14 +455,14 @@ export default function SmartVoiceInput({
           <ClientOnly fallback={<div className="w-8 h-8 sm:w-12 sm:h-12" />}>
             {isProcessing ? (
               <Loader className="w-8 h-8 sm:w-12 sm:h-12 md:w-14 md:h-14 animate-spin relative z-10" />
-            ) : isActive ? (
+            ) : showActive ? (
               <Square className="w-8 h-8 sm:w-12 sm:h-12 md:w-14 md:h-14 relative z-10" />
             ) : (
               <Mic className="w-8 h-8 sm:w-12 sm:h-12 md:w-14 md:h-14 relative z-10" />
             )}
           </ClientOnly>
           {/* Activity indicator */}
-          {isActive && (
+          {showActive && (
             <div className="absolute -top-2 -right-2 w-6 h-6 bg-red-400 rounded-full animate-ping z-20" />
           )}
 
@@ -417,7 +489,7 @@ export default function SmartVoiceInput({
           </div>
         )}
 
-        {!isActive && !isOnline && (
+        {!showActive && !isOnline && (
           <div className="mt-2 text-xs text-orange-600 dark:text-orange-400">
             Offline mode - recording will be processed locally
           </div>

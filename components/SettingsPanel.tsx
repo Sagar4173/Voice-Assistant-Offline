@@ -38,7 +38,7 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
 
   const handlePreferenceChange = async <K extends keyof typeof preferences>(
     key: K,
-    value: (typeof preferences)[K]
+    value: (typeof preferences)[K],
   ) => {
     updatePreference(key, value);
     setHasUnsavedChanges(true);
@@ -56,25 +56,23 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-gray-800 rounded-lg max-w-4xl w-full max-h-[90vh] overflow-hidden">
+    <div className="fixed inset-0 bg-black/70 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+      <div className="bg-dark-800/95 backdrop-blur-xl border border-dark-600/50 rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-hidden shadow-2xl shadow-neon-blue/10">
         {/* Header */}
-        <div className="flex items-center justify-between p-6 border-b border-gray-200 dark:border-gray-700">
+        <div className="flex items-center justify-between p-6 border-b border-dark-600/50">
           <div className="flex items-center space-x-3">
-            <Settings className="w-6 h-6 text-blue-500" />
-            <h2 className="text-xl font-semibold text-gray-900 dark:text-white">
+            <Settings className="w-6 h-6 text-neon-blue" />
+            <h2 className="text-xl font-semibold text-white">
               Voice Assistant Settings
             </h2>
           </div>
           <div className="flex items-center space-x-2">
             {hasUnsavedChanges && (
-              <span className="text-sm text-amber-600 dark:text-amber-400">
-                Unsaved changes
-              </span>
+              <span className="text-sm text-amber-400">Unsaved changes</span>
             )}
             <button
               onClick={onClose}
-              className="p-2 hover:bg-gray-100 dark:hover:bg-gray-700 rounded-lg transition-colors"
+              className="p-2 hover:bg-dark-600/50 rounded-lg transition-colors text-gray-400 hover:text-white"
             >
               ×
             </button>
@@ -83,7 +81,7 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
 
         <div className="flex">
           {/* Sidebar */}
-          <div className="w-48 bg-gray-50 dark:bg-gray-900 p-4">
+          <div className="w-48 bg-dark-900/50 border-r border-dark-600/50 p-4">
             <nav className="space-y-2">
               {tabs.map((tab) => {
                 const Icon = tab.icon;
@@ -93,8 +91,8 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                     onClick={() => setActiveTab(tab.id)}
                     className={`w-full flex items-center space-x-3 px-3 py-2 rounded-lg text-left transition-colors ${
                       activeTab === tab.id
-                        ? "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300"
-                        : "text-gray-600 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800"
+                        ? "bg-neon-blue/10 text-neon-blue border border-neon-blue/30"
+                        : "text-gray-400 hover:bg-dark-600/50 hover:text-gray-200"
                     }`}
                   >
                     <Icon className="w-4 h-4" />
@@ -111,17 +109,17 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
             {activeTab === "audio" && (
               <div className="space-y-6">
                 <div>
-                  <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-4">
+                  <h3 className="text-lg font-medium text-white mb-4">
                     Audio Settings
                   </h3>
 
                   {/* Audio Feedback */}
                   <div className="flex items-center justify-between py-3">
                     <div>
-                      <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                      <label className="text-sm font-medium text-gray-300">
                         Audio Feedback
                       </label>
-                      <p className="text-xs text-gray-500 dark:text-gray-400">
+                      <p className="text-xs text-gray-500">
                         Play sounds for recording start/stop and notifications
                       </p>
                     </div>
@@ -130,13 +128,14 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                         onClick={() =>
                           handlePreferenceChange(
                             "audioFeedbackEnabled",
-                            !preferences.audioFeedbackEnabled
+                            !preferences.audioFeedbackEnabled,
                           )
                         }
+                        aria-label="Toggle audio feedback"
                         className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
                           preferences.audioFeedbackEnabled
-                            ? "bg-blue-500"
-                            : "bg-gray-300"
+                            ? "bg-neon-blue"
+                            : "bg-dark-600"
                         }`}
                       >
                         <span
@@ -150,7 +149,7 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                       {preferences.audioFeedbackEnabled && (
                         <button
                           onClick={testAudioFeedback}
-                          className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded hover:bg-blue-200 transition-colors"
+                          className="text-xs bg-neon-blue/10 text-neon-blue px-2 py-1 rounded hover:bg-neon-blue/20 transition-colors border border-neon-blue/30"
                         >
                           Test
                         </button>
@@ -161,10 +160,10 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                   {/* Voice Volume */}
                   <div className="py-3">
                     <div className="flex items-center justify-between mb-2">
-                      <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                      <label className="text-sm font-medium text-gray-300">
                         Voice Output Volume
                       </label>
-                      <span className="text-sm text-gray-500">
+                      <span className="text-sm text-gray-400">
                         {Math.round(preferences.voiceVolume * 100)}%
                       </span>
                     </div>
@@ -177,9 +176,10 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                       onChange={(e) =>
                         handlePreferenceChange(
                           "voiceVolume",
-                          parseFloat(e.target.value)
+                          parseFloat(e.target.value),
                         )
                       }
+                      title="Voice output volume"
                       className="w-full"
                     />
                   </div>
@@ -187,10 +187,10 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                   {/* Microphone Sensitivity */}
                   <div className="py-3">
                     <div className="flex items-center justify-between mb-2">
-                      <label className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                      <label className="text-sm font-medium text-gray-300">
                         Microphone Sensitivity
                       </label>
-                      <span className="text-sm text-gray-500">
+                      <span className="text-sm text-gray-400">
                         {Math.round(preferences.microphoneSensitivity * 100)}%
                       </span>
                     </div>
@@ -203,16 +203,17 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                       onChange={(e) =>
                         handlePreferenceChange(
                           "microphoneSensitivity",
-                          parseFloat(e.target.value)
+                          parseFloat(e.target.value),
                         )
                       }
+                      title="Microphone sensitivity"
                       className="w-full"
                     />
                   </div>
 
                   {/* Audio Enhancement Options */}
                   <div className="space-y-3">
-                    <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                    <h4 className="text-sm font-medium text-gray-300">
                       Audio Enhancement
                     </h4>
 
@@ -238,12 +239,10 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                         className="flex items-center justify-between py-2"
                       >
                         <div>
-                          <label className="text-sm text-gray-700 dark:text-gray-300">
+                          <label className="text-sm text-gray-300">
                             {option.label}
                           </label>
-                          <p className="text-xs text-gray-500 dark:text-gray-400">
-                            {option.desc}
-                          </p>
+                          <p className="text-xs text-gray-500">{option.desc}</p>
                         </div>
                         <button
                           onClick={() =>
@@ -251,13 +250,14 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                               option.key as any,
                               !preferences[
                                 option.key as keyof typeof preferences
-                              ]
+                              ],
                             )
                           }
+                          aria-label={`Toggle ${option.label}`}
                           className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
                             preferences[option.key as keyof typeof preferences]
-                              ? "bg-blue-500"
-                              : "bg-gray-300"
+                              ? "bg-neon-blue"
+                              : "bg-dark-600"
                           }`}
                         >
                           <span
@@ -281,13 +281,13 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
             {activeTab === "visual" && (
               <div className="space-y-6">
                 <div>
-                  <h3 className="text-lg font-medium text-gray-900 dark:text-white mb-4">
+                  <h3 className="text-lg font-medium text-white mb-4">
                     Visual Settings
                   </h3>
 
                   {/* Font Size */}
                   <div className="py-3">
-                    <label className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3 block">
+                    <label className="text-sm font-medium text-gray-300 mb-3 block">
                       Font Size
                     </label>
                     <div className="grid grid-cols-3 gap-3">
@@ -301,13 +301,13 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                           onClick={() =>
                             handlePreferenceChange(
                               "fontSize",
-                              size.value as any
+                              size.value as any,
                             )
                           }
                           className={`p-3 rounded-lg border-2 transition-colors ${
                             preferences.fontSize === size.value
-                              ? "border-blue-500 bg-blue-50 text-blue-700"
-                              : "border-gray-200 hover:border-gray-300"
+                              ? "border-neon-blue bg-neon-blue/10 text-neon-blue"
+                              : "border-dark-600 hover:border-dark-500 text-gray-300"
                           }`}
                         >
                           <span
@@ -315,8 +315,8 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                               size.value === "small"
                                 ? "text-sm"
                                 : size.value === "large"
-                                ? "text-lg"
-                                : "text-base"
+                                  ? "text-lg"
+                                  : "text-base"
                             }`}
                           >
                             {size.label}
@@ -328,7 +328,7 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
 
                   {/* Visual Accessibility */}
                   <div className="space-y-3">
-                    <h4 className="text-sm font-medium text-gray-700 dark:text-gray-300">
+                    <h4 className="text-sm font-medium text-gray-300">
                       Visual Accessibility
                     </h4>
 
@@ -349,12 +349,10 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                         className="flex items-center justify-between py-2"
                       >
                         <div>
-                          <label className="text-sm text-gray-700 dark:text-gray-300">
+                          <label className="text-sm text-gray-300">
                             {option.label}
                           </label>
-                          <p className="text-xs text-gray-500 dark:text-gray-400">
-                            {option.desc}
-                          </p>
+                          <p className="text-xs text-gray-500">{option.desc}</p>
                         </div>
                         <button
                           onClick={() =>
@@ -362,13 +360,14 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                               option.key as any,
                               !preferences[
                                 option.key as keyof typeof preferences
-                              ]
+                              ],
                             )
                           }
+                          aria-label={`Toggle ${option.label}`}
                           className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
                             preferences[option.key as keyof typeof preferences]
-                              ? "bg-blue-500"
-                              : "bg-gray-300"
+                              ? "bg-neon-blue"
+                              : "bg-dark-600"
                           }`}
                         >
                           <span
@@ -389,14 +388,282 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
             )}
 
             {/* Add other tabs content here */}
+
+            {/* Accessibility Settings */}
+            {activeTab === "accessibility" && (
+              <div className="space-y-6">
+                <div>
+                  <h3 className="text-lg font-medium text-white mb-4">
+                    Accessibility Settings
+                  </h3>
+
+                  <div className="space-y-3">
+                    {[
+                      {
+                        key: "screenReaderSupport",
+                        label: "Screen Reader Support",
+                        desc: "Enable live announcements for screen readers",
+                      },
+                      {
+                        key: "keyboardNavigation",
+                        label: "Keyboard Navigation",
+                        desc: "Enable global keyboard shortcuts (Ctrl+R, Ctrl+S, Ctrl+H)",
+                      },
+                      {
+                        key: "voiceCommands",
+                        label: "Voice Commands",
+                        desc: "Control the app using voice commands like 'stop' or 'clear'",
+                      },
+                    ].map((option) => (
+                      <div
+                        key={option.key}
+                        className="flex items-center justify-between py-2"
+                      >
+                        <div>
+                          <label className="text-sm text-gray-300">
+                            {option.label}
+                          </label>
+                          <p className="text-xs text-gray-500">{option.desc}</p>
+                        </div>
+                        <button
+                          onClick={() =>
+                            handlePreferenceChange(
+                              option.key as any,
+                              !preferences[
+                                option.key as keyof typeof preferences
+                              ],
+                            )
+                          }
+                          aria-label={`Toggle ${option.label}`}
+                          className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                            preferences[option.key as keyof typeof preferences]
+                              ? "bg-neon-blue"
+                              : "bg-dark-600"
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
+                              preferences[
+                                option.key as keyof typeof preferences
+                              ]
+                                ? "translate-x-5"
+                                : "translate-x-1"
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Behavior Settings */}
+            {activeTab === "behavior" && (
+              <div className="space-y-6">
+                <div>
+                  <h3 className="text-lg font-medium text-white mb-4">
+                    Behavior Settings
+                  </h3>
+
+                  <div className="space-y-3">
+                    {[
+                      {
+                        key: "autoStartRecording",
+                        label: "Auto-Start Recording",
+                        desc: "Automatically begin listening when the app opens",
+                      },
+                      {
+                        key: "continuousListening",
+                        label: "Continuous Listening",
+                        desc: "Keep listening after processing a response",
+                      },
+                      {
+                        key: "confirmations",
+                        label: "Confirmation Prompts",
+                        desc: "Ask for confirmation before clearing conversations",
+                      },
+                      {
+                        key: "smartRetry",
+                        label: "Smart Retry",
+                        desc: "Automatically retry failed requests with back-off",
+                      },
+                    ].map((option) => (
+                      <div
+                        key={option.key}
+                        className="flex items-center justify-between py-2"
+                      >
+                        <div>
+                          <label className="text-sm text-gray-300">
+                            {option.label}
+                          </label>
+                          <p className="text-xs text-gray-500">{option.desc}</p>
+                        </div>
+                        <button
+                          onClick={() =>
+                            handlePreferenceChange(
+                              option.key as any,
+                              !preferences[
+                                option.key as keyof typeof preferences
+                              ],
+                            )
+                          }
+                          aria-label={`Toggle ${option.label}`}
+                          className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                            preferences[option.key as keyof typeof preferences]
+                              ? "bg-neon-blue"
+                              : "bg-dark-600"
+                          }`}
+                        >
+                          <span
+                            className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
+                              preferences[
+                                option.key as keyof typeof preferences
+                              ]
+                                ? "translate-x-5"
+                                : "translate-x-1"
+                            }`}
+                          />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Advanced Settings */}
+            {activeTab === "advanced" && (
+              <div className="space-y-6">
+                <div>
+                  <h3 className="text-lg font-medium text-white mb-4">
+                    Advanced Settings
+                  </h3>
+
+                  {/* Language */}
+                  <div className="py-3">
+                    <label className="text-sm font-medium text-gray-300 mb-2 block">
+                      Preferred Language
+                    </label>
+                    <select
+                      value={preferences.preferredLanguage}
+                      onChange={(e) =>
+                        handlePreferenceChange(
+                          "preferredLanguage",
+                          e.target.value,
+                        )
+                      }
+                      title="Preferred language"
+                      className="w-full bg-dark-700 border border-dark-600 text-gray-200 rounded-lg px-3 py-2 focus:outline-none focus:border-neon-blue/50"
+                    >
+                      <option value="en-US">English (US)</option>
+                      <option value="en-GB">English (UK)</option>
+                      <option value="es-ES">Spanish</option>
+                      <option value="fr-FR">French</option>
+                      <option value="de-DE">German</option>
+                      <option value="ja-JP">Japanese</option>
+                      <option value="zh-CN">Chinese (Simplified)</option>
+                      <option value="hi-IN">Hindi</option>
+                    </select>
+                  </div>
+
+                  {/* API Timeout */}
+                  <div className="py-3">
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="text-sm font-medium text-gray-300">
+                        API Timeout
+                      </label>
+                      <span className="text-sm text-gray-400">
+                        {preferences.apiTimeout / 1000}s
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min="5000"
+                      max="30000"
+                      step="1000"
+                      value={preferences.apiTimeout}
+                      onChange={(e) =>
+                        handlePreferenceChange(
+                          "apiTimeout",
+                          parseInt(e.target.value),
+                        )
+                      }
+                      title="API timeout duration"
+                      className="w-full"
+                    />
+                  </div>
+
+                  {/* Max Recording Duration */}
+                  <div className="py-3">
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="text-sm font-medium text-gray-300">
+                        Max Recording Duration
+                      </label>
+                      <span className="text-sm text-gray-400">
+                        {Math.round(preferences.maxRecordingDuration / 60000)}
+                        min
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min="30000"
+                      max="600000"
+                      step="30000"
+                      value={preferences.maxRecordingDuration}
+                      onChange={(e) =>
+                        handlePreferenceChange(
+                          "maxRecordingDuration",
+                          parseInt(e.target.value),
+                        )
+                      }
+                      title="Maximum recording duration"
+                      className="w-full"
+                    />
+                  </div>
+
+                  {/* Offline Mode Toggle */}
+                  <div className="flex items-center justify-between py-3 border-t border-dark-600/50 mt-3">
+                    <div>
+                      <label className="text-sm font-medium text-gray-300">
+                        Force Offline Mode
+                      </label>
+                      <p className="text-xs text-gray-500">
+                        Disable network requests and use only local processing
+                      </p>
+                    </div>
+                    <button
+                      onClick={() =>
+                        handlePreferenceChange(
+                          "offlineMode",
+                          !preferences.offlineMode,
+                        )
+                      }
+                      aria-label="Toggle offline mode"
+                      className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                        preferences.offlineMode ? "bg-neon-blue" : "bg-dark-600"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
+                          preferences.offlineMode
+                            ? "translate-x-5"
+                            : "translate-x-1"
+                        }`}
+                      />
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between p-6 border-t border-gray-200 dark:border-gray-700">
+        <div className="flex items-center justify-between p-6 border-t border-dark-600/50">
           <button
             onClick={resetPreferences}
-            className="flex items-center space-x-2 px-4 py-2 text-gray-600 hover:text-gray-800 transition-colors"
+            className="flex items-center space-x-2 px-4 py-2 text-gray-400 hover:text-white transition-colors"
           >
             <RotateCcw className="w-4 h-4" />
             <span>Reset to Defaults</span>
@@ -405,7 +672,7 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
           <div className="flex items-center space-x-3">
             <button
               onClick={onClose}
-              className="px-4 py-2 text-gray-600 hover:text-gray-800 transition-colors"
+              className="px-4 py-2 text-gray-400 hover:text-white transition-colors"
             >
               Cancel
             </button>
@@ -414,7 +681,7 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                 setHasUnsavedChanges(false);
                 onClose();
               }}
-              className="flex items-center space-x-2 px-4 py-2 bg-blue-500 text-white rounded-lg hover:bg-blue-600 transition-colors"
+              className="flex items-center space-x-2 px-4 py-2 bg-neon-blue text-dark-900 font-semibold rounded-lg hover:bg-neon-blue/90 transition-colors"
             >
               <Save className="w-4 h-4" />
               <span>Save & Close</span>

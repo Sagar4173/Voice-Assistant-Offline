@@ -63,13 +63,13 @@ self.addEventListener("install", (event) => {
               console.log(`Service Worker: Cached critical file ${file}`);
             } else {
               console.warn(
-                `Service Worker: Failed to fetch critical file ${file}: ${response.status}`
+                `Service Worker: Failed to fetch critical file ${file}: ${response.status}`,
               );
             }
           } catch (error) {
             console.error(
               `Service Worker: Error caching critical file ${file}:`,
-              error
+              error,
             );
           }
         }
@@ -90,7 +90,7 @@ self.addEventListener("install", (event) => {
       } catch (error) {
         console.error("Service Worker: Install failed", error);
       }
-    })()
+    })(),
   );
 
   // Force activation of new service worker
@@ -111,19 +111,19 @@ self.addEventListener("activate", (event) => {
           cacheNames
             .filter(
               (name) =>
-                name.startsWith("voice-assistant-") && name !== CACHE_NAME
+                name.startsWith("voice-assistant-") && name !== CACHE_NAME,
             )
             .map((name) => {
               console.log(`Service Worker: Deleting old cache ${name}`);
               return caches.delete(name);
-            })
+            }),
         );
 
         console.log("Service Worker: Old caches cleaned up");
       } catch (error) {
         console.error("Service Worker: Activation failed", error);
       }
-    })()
+    })(),
   );
 
   // Take control of all pages
@@ -147,7 +147,7 @@ self.addEventListener("fetch", (event) => {
 
   // Check if this path should not be cached
   const shouldNotCache = NO_CACHE_PATHS.some((path) =>
-    url.pathname.startsWith(path)
+    url.pathname.startsWith(path),
   );
 
   if (shouldNotCache) {
@@ -165,11 +165,11 @@ self.addEventListener("fetch", (event) => {
             {
               status: 503,
               headers: { "Content-Type": "application/json" },
-            }
+            },
           );
         }
         throw new Error("Network request failed");
-      })
+      }),
     );
     return;
   }
@@ -281,9 +281,63 @@ self.addEventListener("sync", (event) => {
 
 async function syncChatRequests() {
   try {
-    // This would sync queued chat requests when online
-    // Implementation would depend on your offline queue strategy
-    console.log("Background sync: Processing queued chat requests");
+    // Read queued requests from localStorage (via Cache API since SW can't access localStorage)
+    const cache = await caches.open("offline-queue-v1");
+    const queueResponse = await cache.match("queued-requests");
+
+    if (!queueResponse) {
+      console.log("Background sync: No queued requests found");
+      return;
+    }
+
+    const queuedRequests = await queueResponse.json();
+    const processedIds = [];
+
+    for (const request of queuedRequests) {
+      if (request.type !== "chat") continue;
+
+      try {
+        const response = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(request.data),
+        });
+
+        if (response.ok) {
+          processedIds.push(request.id);
+          const result = await response.json();
+
+          // Notify the client about the processed response
+          const clients = await self.clients.matchAll();
+          clients.forEach((client) => {
+            client.postMessage({
+              type: "QUEUED_RESPONSE",
+              payload: { id: request.id, response: result },
+            });
+          });
+        }
+      } catch (err) {
+        console.warn(
+          "Background sync: Failed to process request:",
+          request.id,
+          err,
+        );
+      }
+    }
+
+    // Update queue: remove processed requests
+    if (processedIds.length > 0) {
+      const remaining = queuedRequests.filter(
+        (r) => !processedIds.includes(r.id),
+      );
+      await cache.put(
+        "queued-requests",
+        new Response(JSON.stringify(remaining)),
+      );
+      console.log(
+        `Background sync: Processed ${processedIds.length} request(s)`,
+      );
+    }
   } catch (error) {
     console.error("Background sync failed:", error);
   }
@@ -315,7 +369,7 @@ self.addEventListener("push", (event) => {
   };
 
   event.waitUntil(
-    self.registration.showNotification("Voice Assistant", options)
+    self.registration.showNotification("Voice Assistant", options),
   );
 });
 
