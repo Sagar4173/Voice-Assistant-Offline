@@ -30,6 +30,14 @@ const nextConfig = {
     ];
   },
 
+  // Turbopack config (Next.js 16+ default bundler)
+  turbopack: {
+    resolveAlias: {
+      "@xenova/transformers": "@xenova/transformers/dist/transformers.min.js",
+    },
+  },
+
+  // Legacy webpack config kept for fallback (use --webpack flag)
   webpack: (config, { isServer }) => {
     // Enhanced Web Workers and WASM support
     if (!isServer) {
