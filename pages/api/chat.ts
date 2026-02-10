@@ -38,7 +38,7 @@ interface GeminiRequest {
 
 export default async function handler(
   req: NextApiRequest,
-  res: NextApiResponse<ChatResponse | ErrorResponse>
+  res: NextApiResponse<ChatResponse | ErrorResponse>,
 ) {
   // Only allow POST requests
   if (req.method !== "POST") {
@@ -104,7 +104,7 @@ export default async function handler(
     };
 
     // Make request to Gemini API
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash-latest:generateContent?key=${apiKey}`;
+    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
 
     const geminiResponse = await fetch(geminiUrl, {
       method: "POST",
@@ -142,7 +142,7 @@ export default async function handler(
       }
 
       throw new Error(
-        `Gemini API request failed: ${geminiResponse.status} ${geminiResponse.statusText}`
+        `Gemini API request failed: ${geminiResponse.status} ${geminiResponse.statusText}`,
       );
     }
 

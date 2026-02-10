@@ -1,6 +1,13 @@
 // Smart Unified Voice Input - Automatically chooses best method
 import React, { useState, useCallback, useRef, useEffect } from "react";
-import { Mic, Square, Loader, WifiOff } from "lucide-react";
+import {
+  Mic,
+  Square,
+  Loader,
+  WifiOff,
+  AlertTriangle,
+  Send,
+} from "lucide-react";
 import { useUserPreferences } from "@/hooks/useUserPreferences";
 import { useOfflineStatus } from "@/hooks/useOfflineStatus";
 import { audioFeedback } from "@/utils/audioFeedback";
@@ -34,6 +41,9 @@ export default function SmartVoiceInput({
     "realtime" | "recording" | null
   >(null);
   const [isProcessingRecording, setIsProcessingRecording] = useState(false);
+  const [sttError, setSttError] = useState<string | null>(null);
+  const [showTextInput, setShowTextInput] = useState(false);
+  const [textInputValue, setTextInputValue] = useState("");
   const [capabilities, setCapabilities] = useState({
     hasWebSpeech: false,
     hasMediaRecorder: false,
@@ -194,62 +204,109 @@ export default function SmartVoiceInput({
 
   // Handle fallback recording completion
   async function handleFallbackComplete(audioData: Float32Array) {
+    console.log("handleFallbackComplete: received audio data", {
+      length: audioData.length,
+      hasData: audioData.length > 0,
+      sttStatus,
+    });
     setIsProcessingRecording(true);
+    setSttError(null);
     try {
       // Process audio data (integrate with existing STT worker)
       const transcript = await processAudioWithSTT(audioData);
-      if (transcript) {
+      console.log(
+        "handleFallbackComplete: STT result:",
+        JSON.stringify(transcript),
+      );
+      if (transcript && transcript.trim()) {
         onTranscription?.(transcript);
+        setIsActive(false);
+        setInputMethod(null);
+        setIsProcessingRecording(false);
+      } else {
+        // No transcript — STT unavailable or returned empty
+        // Keep the component in an active state with a text input fallback
+        console.log(
+          "handleFallbackComplete: No transcript, showing text input fallback",
+        );
+        setIsProcessingRecording(false);
+        setShowTextInput(true);
       }
     } catch (error) {
-      onError?.(error as Error);
-    } finally {
-      setIsActive(false);
-      setInputMethod(null);
+      console.error("handleFallbackComplete: error:", error);
+      setSttError((error as Error).message);
       setIsProcessingRecording(false);
+      setShowTextInput(true);
     }
   }
 
   function handleFallbackError(error: Error) {
-    onError?.(error);
+    console.error("handleFallbackError:", error);
+    setSttError(error.message);
     setIsActive(false);
     setInputMethod(null);
     setIsProcessingRecording(false);
   }
 
+  // Submit typed text from fallback text input
+  const handleTextSubmit = useCallback(() => {
+    const text = textInputValue.trim();
+    if (text) {
+      onTranscription?.(text);
+    }
+    setTextInputValue("");
+    setShowTextInput(false);
+    setSttError(null);
+    setIsActive(false);
+    setInputMethod(null);
+  }, [textInputValue, onTranscription]);
+
+  // Dismiss the text input fallback
+  const handleDismissTextInput = useCallback(() => {
+    setTextInputValue("");
+    setShowTextInput(false);
+    setSttError(null);
+    setIsActive(false);
+    setInputMethod(null);
+  }, []);
+
   // Process recorded audio with STT — sends to Whisper worker (works offline if model loaded)
   // NOTE: Do NOT call recognizeLive() here — user already recorded, starting a new mic
   // session would be confusing UX and fails with the same network error anyway.
   async function processAudioWithSTT(audioData: Float32Array): Promise<string> {
-    // 1. Try the Whisper WASM worker only if it's actually ready (not "fallback")
+    console.log("processAudioWithSTT: starting", {
+      hasSttProcessAudio: !!sttProcessAudio,
+      sttStatus,
+      audioLength: audioData.length,
+    });
+
+    // 1. Try the Whisper WASM worker if it's ready
     if (sttProcessAudio && sttStatus === "ready") {
       try {
+        console.log("processAudioWithSTT: sending to Whisper worker...");
         const text = await sttProcessAudio(audioData);
+        console.log(
+          "processAudioWithSTT: Whisper result:",
+          JSON.stringify(text),
+        );
         if (text && text.trim()) {
           return text;
         }
-        console.warn("STT worker returned empty result");
+        console.warn("processAudioWithSTT: Whisper returned empty result");
       } catch (error) {
-        console.warn("STT worker processing failed:", error);
+        console.warn("processAudioWithSTT: Whisper failed:", error);
       }
     }
 
-    // 2. No STT available — show clear error to user
-    if (!capabilities.isOnline) {
-      onError?.(
-        new Error(
-          "Offline speech recognition requires the Whisper AI model. " +
-            "Connect to the internet and reload to download it automatically.",
-        ),
-      );
-    } else {
-      onError?.(
-        new Error(
-          "Speech recognition is temporarily unavailable. " +
-            "The speech service may be unreachable — please check your connection and try again.",
-        ),
-      );
-    }
+    // 2. No STT engine available — set a user-visible error
+    const errorMsg = !capabilities.isOnline
+      ? "Offline speech recognition requires the Whisper AI model. Connect to the internet and reload to download it."
+      : "Speech-to-text is unavailable right now. You can type your message below instead.";
+
+    console.warn(
+      "processAudioWithSTT: no STT available, showing text input fallback",
+    );
+    setSttError(errorMsg);
     return "";
   }
 
@@ -366,6 +423,9 @@ export default function SmartVoiceInput({
     if (isProcessingRecording) {
       return "Processing audio...";
     }
+    if (showTextInput) {
+      return "";
+    }
     if (recordingState.isRecording) {
       return "Recording... click to stop";
     }
@@ -406,6 +466,9 @@ export default function SmartVoiceInput({
   const showActive =
     isActive || recordingState.isRecording || isProcessingRecording;
 
+  // When showTextInput or processing, hide the main button
+  const showButton = !showTextInput;
+
   if (!canUseVoice) {
     return (
       <div className={`text-center py-8 ${className}`}>
@@ -425,28 +488,70 @@ export default function SmartVoiceInput({
 
   return (
     <div className={`flex flex-col items-center space-y-6 ${className}`}>
+      {/* Text Input Fallback — shown when STT is unavailable after recording */}
+      {showTextInput && (
+        <div className="w-full max-w-md mx-auto space-y-3 animate-slide-up">
+          {sttError && (
+            <div className="flex items-start gap-2 p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg">
+              <AlertTriangle className="w-5 h-5 text-amber-400 flex-shrink-0 mt-0.5" />
+              <p className="text-sm text-amber-300">{sttError}</p>
+            </div>
+          )}
+          <div className="flex gap-2">
+            <input
+              type="text"
+              value={textInputValue}
+              onChange={(e) => setTextInputValue(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") handleTextSubmit();
+              }}
+              placeholder="Type what you said..."
+              className="flex-1 px-4 py-3 bg-dark-800 border border-dark-600 rounded-lg text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-neon-blue/50 focus:border-neon-blue/50"
+              autoFocus
+            />
+            <button
+              onClick={handleTextSubmit}
+              disabled={!textInputValue.trim()}
+              className="px-4 py-3 bg-neon-blue hover:bg-blue-600 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg text-white transition-colors"
+              title="Send"
+            >
+              <Send className="w-5 h-5" />
+            </button>
+          </div>
+          <button
+            onClick={handleDismissTextInput}
+            className="text-xs text-gray-500 hover:text-gray-400 transition-colors"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* Enhanced Main Voice Button */}
-      <div className="relative">
-        {/* Outer glow ring */}
-        <div
-          className={`absolute inset-0 rounded-full transition-all duration-500 ${
-            showActive
-              ? "animate-ping bg-red-400/30 scale-150"
-              : "bg-neon-blue/20 scale-125 animate-pulse"
-          }`}
-        ></div>
+      {showButton && (
+        <div className="relative">
+          {/* Outer glow ring */}
+          <div
+            className={`absolute inset-0 rounded-full transition-all duration-500 ${
+              showActive
+                ? "animate-ping bg-red-400/30 scale-150"
+                : "bg-neon-blue/20 scale-125 animate-pulse"
+            }`}
+          ></div>
 
-        {/* Middle ring */}
-        <div
-          className={`absolute inset-0 rounded-full transition-all duration-300 ${
-            showActive ? "bg-red-500/40 scale-110" : "bg-neon-blue/30 scale-105"
-          }`}
-        ></div>
+          {/* Middle ring */}
+          <div
+            className={`absolute inset-0 rounded-full transition-all duration-300 ${
+              showActive
+                ? "bg-red-500/40 scale-110"
+                : "bg-neon-blue/30 scale-105"
+            }`}
+          ></div>
 
-        <button
-          onClick={showActive ? handleStop : handleActivate}
-          disabled={disabled || isProcessing}
-          className={`
+          <button
+            onClick={showActive ? handleStop : handleActivate}
+            disabled={disabled || isProcessing}
+            className={`
             relative w-24 h-24 sm:w-32 sm:h-32 md:w-36 md:h-36 rounded-full 
             flex items-center justify-center shadow-2xl
             transition-all duration-300 transform hover:scale-105 active:scale-95
@@ -459,35 +564,36 @@ export default function SmartVoiceInput({
                 : "bg-gradient-to-r from-neon-blue via-blue-500 to-neon-purple hover:from-blue-600 hover:via-blue-600 hover:to-purple-600 text-white focus:ring-blue-300 shadow-neon-blue/50"
             }
           `}
-          title={showActive ? "Stop Recording" : "Start Voice Input"}
-          data-testid="smart-voice-button"
-        >
-          {/* Inner gradient overlay */}
-          <div className="absolute inset-0 bg-gradient-to-r from-white/10 via-transparent to-white/5 rounded-full"></div>
+            title={showActive ? "Stop Recording" : "Start Voice Input"}
+            data-testid="smart-voice-button"
+          >
+            {/* Inner gradient overlay */}
+            <div className="absolute inset-0 bg-gradient-to-r from-white/10 via-transparent to-white/5 rounded-full"></div>
 
-          {/* Icon */}
-          <ClientOnly fallback={<div className="w-8 h-8 sm:w-12 sm:h-12" />}>
-            {isProcessing || isProcessingRecording ? (
-              <Loader className="w-8 h-8 sm:w-12 sm:h-12 md:w-14 md:h-14 animate-spin relative z-10" />
-            ) : showActive ? (
-              <Square className="w-8 h-8 sm:w-12 sm:h-12 md:w-14 md:h-14 relative z-10" />
-            ) : (
-              <Mic className="w-8 h-8 sm:w-12 sm:h-12 md:w-14 md:h-14 relative z-10" />
+            {/* Icon */}
+            <ClientOnly fallback={<div className="w-8 h-8 sm:w-12 sm:h-12" />}>
+              {isProcessing || isProcessingRecording ? (
+                <Loader className="w-8 h-8 sm:w-12 sm:h-12 md:w-14 md:h-14 animate-spin relative z-10" />
+              ) : showActive ? (
+                <Square className="w-8 h-8 sm:w-12 sm:h-12 md:w-14 md:h-14 relative z-10" />
+              ) : (
+                <Mic className="w-8 h-8 sm:w-12 sm:h-12 md:w-14 md:h-14 relative z-10" />
+              )}
+            </ClientOnly>
+            {/* Activity indicator */}
+            {showActive && (
+              <div className="absolute -top-2 -right-2 w-6 h-6 bg-red-400 rounded-full animate-ping z-20" />
             )}
-          </ClientOnly>
-          {/* Activity indicator */}
-          {showActive && (
-            <div className="absolute -top-2 -right-2 w-6 h-6 bg-red-400 rounded-full animate-ping z-20" />
-          )}
 
-          {/* Offline indicator */}
-          {!isOnline && (
-            <div className="absolute -bottom-2 -right-2 w-6 h-6 bg-orange-500 rounded-full flex items-center justify-center z-20 shadow-lg">
-              <WifiOff className="w-3 h-3 text-white" />
-            </div>
-          )}
-        </button>
-      </div>
+            {/* Offline indicator */}
+            {!isOnline && (
+              <div className="absolute -bottom-2 -right-2 w-6 h-6 bg-orange-500 rounded-full flex items-center justify-center z-20 shadow-lg">
+                <WifiOff className="w-3 h-3 text-white" />
+              </div>
+            )}
+          </button>
+        </div>
+      )}
 
       {/* Status Display */}
       <div className="text-center">
