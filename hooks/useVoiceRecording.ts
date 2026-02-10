@@ -4,6 +4,7 @@ import {
   getAudioConfig,
   calculateAudioLevel,
   applyNoiseReduction,
+  resampleAudio,
 } from "@/utils/audioUtils";
 import { performanceTracker } from "@/utils/performanceTracker";
 
@@ -280,14 +281,25 @@ export function useVoiceRecording({
             hasAudio: channelData.some((sample) => Math.abs(sample) > 0.001),
           });
 
+          // Resample to 16 kHz (Whisper's expected rate) before any processing
+          const TARGET_SAMPLE_RATE = 16000;
+          const resampled =
+            audioBuffer.sampleRate !== TARGET_SAMPLE_RATE
+              ? resampleAudio(
+                  channelData,
+                  audioBuffer.sampleRate,
+                  TARGET_SAMPLE_RATE,
+                )
+              : channelData;
+
           // Apply gentle noise reduction with much lower threshold for browser audio
-          const cleanedData = applyNoiseReduction(channelData, 0.0001);
+          const cleanedData = applyNoiseReduction(resampled, 0.0001);
 
           // Debug: Check audio data before and after processing
           // Use loops instead of Math.max(...spread) to avoid stack overflow on large arrays
           let rawMax = 0;
-          for (let i = 0; i < channelData.length; i++) {
-            const v = Math.abs(channelData[i]);
+          for (let i = 0; i < resampled.length; i++) {
+            const v = Math.abs(resampled[i]);
             if (v > rawMax) rawMax = v;
           }
           let cleanedMax = 0;
@@ -297,14 +309,17 @@ export function useVoiceRecording({
             if (v > cleanedMax) cleanedMax = v;
             if (v > 0.00001) cleanedNonZero++;
           }
-          let rawNonZero = 0;
-          for (let i = 0; i < channelData.length; i++) {
-            if (Math.abs(channelData[i]) > 0.00001) rawNonZero++;
+          let rawNonZeroCount = 0;
+          for (let i = 0; i < resampled.length; i++) {
+            if (Math.abs(resampled[i]) > 0.00001) rawNonZeroCount++;
           }
           console.log("Audio processing debug:", {
-            rawSamples: Array.from(channelData.slice(0, 5)),
+            originalSampleRate: audioBuffer.sampleRate,
+            resampledTo: TARGET_SAMPLE_RATE,
+            resampledLength: resampled.length,
+            rawSamples: Array.from(resampled.slice(0, 5)),
             rawMax,
-            rawNonZero,
+            rawNonZero: rawNonZeroCount,
             cleanedMax,
             cleanedNonZero,
           });

@@ -251,7 +251,10 @@ export function useWebWorkers({
         worker.addEventListener("message", handleMessage);
         worker.postMessage({
           type: "PROCESS_AUDIO",
-          payload: { audioData },
+          payload: {
+            audioData,
+            config: { sampleRate: 16000 }, // Audio is pre-resampled to 16kHz by useVoiceRecording
+          },
           id: messageId,
         });
 

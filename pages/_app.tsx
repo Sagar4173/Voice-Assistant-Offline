@@ -55,12 +55,11 @@ export default function App({ Component, pageProps }: AppProps) {
     window.addEventListener("online", handleOnline);
     window.addEventListener("offline", handleOffline);
 
-    // Initial queue processing if already online
-    if (navigator.onLine) {
-      setTimeout(() => {
-        processOfflineQueue().catch(console.error);
-      }, 1000);
-    }
+    // NOTE: Do NOT auto-process the queue on every page load.
+    // Queue processing is handled by the "online" event listener above,
+    // which fires when the device transitions from offline to online.
+    // Auto-processing on load causes 429 rate-limit errors when old
+    // requests are replayed immediately against the API.
 
     return () => {
       window.removeEventListener("online", handleOnline);
