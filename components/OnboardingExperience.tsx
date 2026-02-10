@@ -251,7 +251,7 @@ export default function OnboardingExperience({
                 onClick={() =>
                   updatePreference(
                     "audioFeedbackEnabled",
-                    !preferences.audioFeedbackEnabled
+                    !preferences.audioFeedbackEnabled,
                   )
                 }
                 className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
@@ -362,7 +362,7 @@ export default function OnboardingExperience({
   const currentStepData = steps[currentStep];
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
       <div className="bg-white dark:bg-gray-800 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden shadow-2xl">
         {/* Progress Bar */}
         <div className="px-6 pt-6">
