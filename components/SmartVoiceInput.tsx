@@ -227,12 +227,10 @@ export default function SmartVoiceInput({
       );
 
       // Filter out Whisper artifacts / noise tokens
+      // Match any [UPPERCASE_TAG] pattern Whisper uses for non-speech events
       if (transcript) {
         transcript = transcript
-          .replace(
-            /\[(?:SOUND|NOISE|MUSIC|BLANK_AUDIO|LAUGHTER|APPLAUSE)\]/gi,
-            "",
-          )
+          .replace(/\[[A-Z_]+\]/g, "")
           .replace(/^[\s.,!?;:]+$/, "") // lone punctuation
           .trim();
       }

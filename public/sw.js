@@ -194,8 +194,9 @@ async function cacheFirst(request) {
 
     const response = await fetch(request);
 
-    // Cache successful responses
-    if (response.status === 200) {
+    // Only cache basic same-origin 200 responses (opaque/cors responses can
+    // cause Cache.put() to throw a NetworkError)
+    if (response.status === 200 && response.type === "basic") {
       const cache = await caches.open(STATIC_CACHE);
       cache.put(request, response.clone());
     }
@@ -219,8 +220,8 @@ async function networkFirst(request) {
   try {
     const response = await fetch(request);
 
-    // Cache successful responses
-    if (response.status === 200) {
+    // Only cache basic same-origin 200 responses
+    if (response.status === 200 && response.type === "basic") {
       const cache = await caches.open(DYNAMIC_CACHE);
       cache.put(request, response.clone());
     }

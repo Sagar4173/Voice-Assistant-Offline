@@ -89,11 +89,9 @@ export default function Home() {
   const handleTranscript = useCallback(
     async (transcript: string) => {
       // Filter Whisper noise artifacts before processing
+      // Match any [UPPERCASE_TAG] pattern Whisper uses for non-speech events
       const cleaned = (transcript || "")
-        .replace(
-          /\[(?:SOUND|NOISE|MUSIC|BLANK_AUDIO|LAUGHTER|APPLAUSE)\]/gi,
-          "",
-        )
+        .replace(/\[[A-Z_]+\]/g, "")
         .replace(/^[\s.,!?;:]+$/, "")
         .trim();
 
