@@ -1,5 +1,5 @@
-// Enhanced Message Component with Premium Visual Effects
-import React, { useState, useRef, useEffect } from "react";
+// Enhanced Message Component with Premium Visual Effects & Markdown Rendering
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import {
   User,
   Bot,
@@ -13,6 +13,205 @@ import {
   Trash2,
 } from "lucide-react";
 import { ConversationMessage } from "@/types";
+
+// ─── Lightweight Markdown Renderer ──────────────────────────────────────────
+
+/** Parse inline markdown: **bold**, *italic*, `code`, [links](url) */
+function renderInline(text: string): React.ReactNode[] {
+  const nodes: React.ReactNode[] = [];
+  // Regex: bold(**), inline code(`), italic(*), links
+  const re =
+    /(\*\*(.+?)\*\*)|(`([^`]+?)`)|(\*(.+?)\*)|(\[([^\]]+)\]\(([^)]+)\))/g;
+  let lastIndex = 0;
+  let match: RegExpExecArray | null;
+  let key = 0;
+
+  while ((match = re.exec(text)) !== null) {
+    // Push text before match
+    if (match.index > lastIndex) {
+      nodes.push(text.slice(lastIndex, match.index));
+    }
+
+    if (match[1]) {
+      // **bold**
+      nodes.push(
+        <strong key={key++} className="font-semibold text-white">
+          {match[2]}
+        </strong>,
+      );
+    } else if (match[3]) {
+      // `inline code`
+      nodes.push(
+        <code
+          key={key++}
+          className="px-1.5 py-0.5 rounded-md bg-dark-700/80 text-neon-green font-mono text-[0.85em] border border-dark-600/40"
+        >
+          {match[4]}
+        </code>,
+      );
+    } else if (match[5]) {
+      // *italic*
+      nodes.push(
+        <em key={key++} className="italic text-gray-200">
+          {match[6]}
+        </em>,
+      );
+    } else if (match[7]) {
+      // [text](url)
+      nodes.push(
+        <a
+          key={key++}
+          href={match[9]}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-neon-blue hover:text-neon-purple underline underline-offset-2 transition-colors"
+        >
+          {match[8]}
+        </a>,
+      );
+    }
+
+    lastIndex = match.index + match[0].length;
+  }
+
+  if (lastIndex < text.length) {
+    nodes.push(text.slice(lastIndex));
+  }
+
+  return nodes;
+}
+
+/** Parse a full markdown string into React elements */
+function renderMarkdown(content: string): React.ReactNode {
+  const lines = content.split("\n");
+  const elements: React.ReactNode[] = [];
+  let key = 0;
+  let i = 0;
+
+  while (i < lines.length) {
+    const line = lines[i];
+
+    // ── Fenced code block ───────────────────────────────────────────
+    if (line.trimStart().startsWith("```")) {
+      const lang = line.trimStart().slice(3).trim();
+      const codeLines: string[] = [];
+      i++;
+      while (i < lines.length && !lines[i].trimStart().startsWith("```")) {
+        codeLines.push(lines[i]);
+        i++;
+      }
+      i++; // skip closing ```
+      elements.push(
+        <div
+          key={key++}
+          className="my-3 rounded-xl overflow-hidden border border-dark-600/50 shadow-lg"
+        >
+          {lang && (
+            <div className="flex items-center justify-between px-4 py-1.5 bg-dark-700/90 border-b border-dark-600/40">
+              <span className="text-[11px] font-mono text-gray-400 uppercase tracking-wider">
+                {lang}
+              </span>
+              <div className="flex space-x-1">
+                <span className="w-2.5 h-2.5 rounded-full bg-red-500/60" />
+                <span className="w-2.5 h-2.5 rounded-full bg-yellow-500/60" />
+                <span className="w-2.5 h-2.5 rounded-full bg-green-500/60" />
+              </div>
+            </div>
+          )}
+          <pre className="p-4 bg-dark-900/80 overflow-x-auto scrollbar-thin scrollbar-thumb-neon-blue/20 scrollbar-track-transparent">
+            <code className="text-sm font-mono leading-relaxed text-gray-200">
+              {codeLines.join("\n")}
+            </code>
+          </pre>
+        </div>,
+      );
+      continue;
+    }
+
+    // ── Headings h1-h3 ──────────────────────────────────────────────
+    const headingMatch = line.match(/^(#{1,3})\s+(.+)$/);
+    if (headingMatch) {
+      const level = headingMatch[1].length;
+      const text = headingMatch[2];
+      const cls =
+        level === 1
+          ? "text-lg font-bold text-white mt-4 mb-2"
+          : level === 2
+            ? "text-base font-semibold text-white mt-3 mb-1.5"
+            : "text-sm font-semibold text-gray-200 mt-2 mb-1";
+      elements.push(
+        <div key={key++} className={cls}>
+          {renderInline(text)}
+        </div>,
+      );
+      i++;
+      continue;
+    }
+
+    // ── Unordered list (- or *) ─────────────────────────────────────
+    if (/^\s*[-*]\s+/.test(line)) {
+      const items: React.ReactNode[] = [];
+      while (i < lines.length && /^\s*[-*]\s+/.test(lines[i])) {
+        const text = lines[i].replace(/^\s*[-*]\s+/, "");
+        items.push(
+          <li key={key++} className="flex items-start space-x-2.5 py-0.5">
+            <span className="mt-2 w-1.5 h-1.5 rounded-full bg-neon-blue flex-shrink-0" />
+            <span>{renderInline(text)}</span>
+          </li>,
+        );
+        i++;
+      }
+      elements.push(
+        <ul key={key++} className="my-2 space-y-0.5 pl-1">
+          {items}
+        </ul>,
+      );
+      continue;
+    }
+
+    // ── Ordered list (1. 2. 3.) ─────────────────────────────────────
+    if (/^\s*\d+\.\s+/.test(line)) {
+      const items: React.ReactNode[] = [];
+      let num = 1;
+      while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) {
+        const text = lines[i].replace(/^\s*\d+\.\s+/, "");
+        items.push(
+          <li key={key++} className="flex items-start space-x-2.5 py-0.5">
+            <span className="mt-0.5 w-5 h-5 rounded-full bg-gradient-to-r from-neon-blue/20 to-neon-purple/20 border border-neon-blue/30 flex items-center justify-center text-[10px] font-bold text-neon-blue flex-shrink-0">
+              {num}
+            </span>
+            <span>{renderInline(text)}</span>
+          </li>,
+        );
+        num++;
+        i++;
+      }
+      elements.push(
+        <ol key={key++} className="my-2 space-y-1 pl-1">
+          {items}
+        </ol>,
+      );
+      continue;
+    }
+
+    // ── Empty line (paragraph break) ────────────────────────────────
+    if (line.trim() === "") {
+      elements.push(<div key={key++} className="h-2" />);
+      i++;
+      continue;
+    }
+
+    // ── Regular paragraph ───────────────────────────────────────────
+    elements.push(
+      <p key={key++} className="leading-relaxed">
+        {renderInline(line)}
+      </p>,
+    );
+    i++;
+  }
+
+  return <>{elements}</>;
+}
 
 interface EnhancedMessageProps {
   message: ConversationMessage;
@@ -133,10 +332,16 @@ export default function EnhancedMessage({
               )}
 
               {/* Message Text */}
-              <div className="relative z-10">
-                <p className="text-sm sm:text-base leading-relaxed whitespace-pre-wrap">
-                  {message.content}
-                </p>
+              <div className="relative z-10 text-sm sm:text-base">
+                {isAssistant ? (
+                  <div className="markdown-content space-y-1">
+                    {renderMarkdown(message.content)}
+                  </div>
+                ) : (
+                  <p className="leading-relaxed whitespace-pre-wrap">
+                    {message.content}
+                  </p>
+                )}
               </div>
 
               {/* Timestamp */}

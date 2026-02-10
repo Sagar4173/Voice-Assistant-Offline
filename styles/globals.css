@@ -1607,3 +1607,38 @@ textarea:focus-visible {
 .animate-micro-interaction {
   animation: microInteraction 0.2s ease-out;
 }
+
+/* ─── Markdown Content Styles ──────────────────────────────────────────── */
+.markdown-content p {
+  @apply text-gray-100;
+}
+
+.markdown-content strong {
+  @apply text-white font-semibold;
+}
+
+.markdown-content em {
+  @apply text-gray-200;
+}
+
+.markdown-content a {
+  @apply text-neon-blue hover:text-neon-purple underline underline-offset-2 transition-colors;
+}
+
+.markdown-content pre {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(0, 212, 255, 0.15) transparent;
+}
+
+.markdown-content pre::-webkit-scrollbar {
+  height: 4px;
+}
+
+.markdown-content pre::-webkit-scrollbar-thumb {
+  background: rgba(0, 212, 255, 0.2);
+  border-radius: 4px;
+}
+
+.markdown-content pre::-webkit-scrollbar-track {
+  background: transparent;
+}

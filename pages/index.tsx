@@ -898,13 +898,13 @@ export default function Home() {
                   </ClientOnly>
 
                   {/* Main conversation area — fills available space */}
-                  <div className="card-gradient relative overflow-hidden flex-1 min-h-0 mb-3">
-                    <div className="absolute inset-0 bg-gradient-to-r from-neon-blue/5 via-transparent to-neon-purple/5"></div>
+                  <div className="relative overflow-hidden flex-1 min-h-0 mb-3 rounded-2xl border border-dark-600/30 bg-dark-900/40 backdrop-blur-sm shadow-xl">
+                    <div className="absolute inset-0 bg-gradient-to-b from-neon-blue/[0.03] via-transparent to-neon-purple/[0.03]"></div>
 
                     <div className="relative z-10 h-full flex flex-col">
                       {/* Messages — fills available space */}
                       <div
-                        className="space-y-1 overflow-y-auto scrollbar-thin scrollbar-thumb-neon-blue/30 scrollbar-track-dark-800 pr-2 flex-1"
+                        className="space-y-1 overflow-y-auto scrollbar-thin scrollbar-thumb-neon-blue/20 scrollbar-track-transparent px-4 py-4 flex-1"
                         ref={messagesEndRef}
                       >
                         {messages.map((message, index) => (
