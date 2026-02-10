@@ -88,10 +88,20 @@ export default function Home() {
   // Handle speech transcript processing
   const handleTranscript = useCallback(
     async (transcript: string) => {
-      if (!transcript || !transcript.trim()) {
+      // Filter Whisper noise artifacts before processing
+      const cleaned = (transcript || "")
+        .replace(
+          /\[(?:SOUND|NOISE|MUSIC|BLANK_AUDIO|LAUGHTER|APPLAUSE)\]/gi,
+          "",
+        )
+        .replace(/^[\s.,!?;:]+$/, "")
+        .trim();
+
+      if (!cleaned) {
         console.warn("handleTranscript: Empty transcript received");
         return;
       }
+      transcript = cleaned;
 
       setIsProcessing(true);
       setError(null);

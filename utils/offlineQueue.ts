@@ -220,6 +220,17 @@ export class OfflineQueue {
         return true;
       }
 
+      // On 429, stop processing the rest of the queue to avoid hammering the API
+      if (response.status === 429) {
+        console.warn(
+          `Offline Queue: Rate limited (429) for request ${request.id}, will retry later`,
+        );
+        this.processing = false;
+        // Schedule a retry after a longer delay
+        setTimeout(() => this.processQueue(), 30000);
+        return false;
+      }
+
       return false;
     } catch (error) {
       console.error("Failed to process chat request:", error);

@@ -213,11 +213,23 @@ export default function SmartVoiceInput({
     setSttError(null);
     try {
       // Process audio data (integrate with existing STT worker)
-      const transcript = await processAudioWithSTT(audioData);
+      let transcript = await processAudioWithSTT(audioData);
       console.log(
         "handleFallbackComplete: STT result:",
         JSON.stringify(transcript),
       );
+
+      // Filter out Whisper artifacts / noise tokens
+      if (transcript) {
+        transcript = transcript
+          .replace(
+            /\[(?:SOUND|NOISE|MUSIC|BLANK_AUDIO|LAUGHTER|APPLAUSE)\]/gi,
+            "",
+          )
+          .replace(/^[\s.,!?;:]+$/, "") // lone punctuation
+          .trim();
+      }
+
       if (transcript && transcript.trim()) {
         onTranscription?.(transcript);
         setIsActive(false);

@@ -4,20 +4,17 @@ const STATIC_CACHE = `${CACHE_NAME}-static`;
 const DYNAMIC_CACHE = `${CACHE_NAME}-dynamic`;
 
 // Files to cache on install - ensure all critical files are included
+// NOTE: Do NOT hardcode _next/static paths — Turbopack generates hashed filenames.
+// Those assets are cached dynamically via the fetch handler instead.
 const STATIC_FILES = [
   "/",
   "/manifest.json",
   "/workers/stt-worker.js",
   "/workers/tts-worker.js",
-  "/models/whisper-base.wasm",
-  "/models/tts-model.bin",
   "/icons/icon-192x192.svg",
   "/icons/icon-512x512.svg",
   "/favicon.svg",
   "/vendor/transformers.min.js",
-  "/_next/static/css/app-layout.css",
-  "/_next/static/chunks/webpack.js",
-  "/_next/static/chunks/main.js",
 ];
 
 // API routes that should not be cached
@@ -29,11 +26,11 @@ const NO_CACHE_PATHS = [
 ];
 
 // Critical files that must be cached for offline functionality
+// NOTE: Model files (whisper-base.wasm, tts-model.bin) are placeholders.
+// The real Whisper model is downloaded by Transformers.js from HuggingFace.
 const CRITICAL_FILES = [
   "/workers/stt-worker.js",
   "/workers/tts-worker.js",
-  "/models/whisper-base.wasm",
-  "/models/tts-model.bin",
   "/vendor/transformers.min.js",
 ];
 
