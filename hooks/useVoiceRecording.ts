@@ -276,30 +276,58 @@ export function useVoiceRecording({
             hasAudio: channelData.some((sample) => Math.abs(sample) > 0.001),
           });
 
-          // Send the raw decoded audio and its sample rate to the callback.
-          // Do NOT manually resample or apply a noise gate — the Whisper
-          // pipeline in Transformers.js handles resampling with a proper
-          // sinc filter internally, and a hard noise gate destroys quiet
-          // speech and creates artifacts that confuse the model.
+          // Resample to 16 kHz using OfflineAudioContext — the browser's
+          // built-in high-quality sinc resampler. Transformers.js v2.17.2's
+          // ASR pipeline does NOT forward the `sampling_rate` option to its
+          // WhisperFeatureExtractor, so 48 kHz audio is treated as 16 kHz
+          // (3× slower, pitch-shifted), causing Whisper to return junk like
+          // ". [SOUND]".  By resampling here we guarantee Whisper always
+          // receives proper 16 kHz PCM.
+          const TARGET_SAMPLE_RATE = 16000;
+          let finalAudio: Float32Array;
+          let finalSampleRate: number;
+
+          if (audioBuffer.sampleRate !== TARGET_SAMPLE_RATE) {
+            console.log(
+              `Resampling from ${audioBuffer.sampleRate} Hz → ${TARGET_SAMPLE_RATE} Hz using OfflineAudioContext`,
+            );
+            const offlineCtx = new OfflineAudioContext(
+              1, // mono
+              Math.ceil(audioBuffer.duration * TARGET_SAMPLE_RATE),
+              TARGET_SAMPLE_RATE,
+            );
+            const bufSrc = offlineCtx.createBufferSource();
+            bufSrc.buffer = audioBuffer;
+            bufSrc.connect(offlineCtx.destination);
+            bufSrc.start(0);
+            const resampledBuffer = await offlineCtx.startRendering();
+            finalAudio = resampledBuffer.getChannelData(0);
+            finalSampleRate = TARGET_SAMPLE_RATE;
+          } else {
+            finalAudio = channelData;
+            finalSampleRate = audioBuffer.sampleRate;
+          }
 
           // Debug: Check audio data
           let rawMax = 0;
           let rawNonZero = 0;
-          for (let i = 0; i < channelData.length; i++) {
-            const v = Math.abs(channelData[i]);
+          for (let i = 0; i < finalAudio.length; i++) {
+            const v = Math.abs(finalAudio[i]);
             if (v > rawMax) rawMax = v;
             if (v > 0.00001) rawNonZero++;
           }
           console.log("Audio processing debug:", {
-            sampleRate: audioBuffer.sampleRate,
+            originalSampleRate: audioBuffer.sampleRate,
+            finalSampleRate,
             duration: audioBuffer.duration,
-            totalSamples: channelData.length,
-            rawSamples: Array.from(channelData.slice(0, 5)),
+            originalSamples: channelData.length,
+            resampledSamples: finalAudio.length,
+            rawSamples: Array.from(finalAudio.slice(0, 5)),
             rawMax,
             rawNonZero,
           });
 
-          onRecordingComplete?.(channelData, audioBuffer.sampleRate);
+          onRecordingComplete?.(finalAudio, finalSampleRate);
 
           // Final chunk marker
           const finalChunk: AudioChunk = {

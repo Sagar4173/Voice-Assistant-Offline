@@ -126,18 +126,24 @@ export default async function handler(
       }
 
       if (geminiResponse.status === 403) {
+        console.error("Gemini 403 error:", JSON.stringify(errorData));
         return res.status(403).json({
           error: "Authentication error",
           code: 403,
-          message: "Invalid API key or insufficient permissions",
+          message:
+            errorData.error?.message ||
+            "Invalid API key or insufficient permissions",
         });
       }
 
       if (geminiResponse.status === 429) {
+        console.error("Gemini 429 error:", JSON.stringify(errorData));
         return res.status(429).json({
           error: "Rate limit exceeded",
           code: 429,
-          message: "Too many requests. Please try again later.",
+          message:
+            errorData.error?.message ||
+            "Too many requests. Please try again later.",
         });
       }
 
