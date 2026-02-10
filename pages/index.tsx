@@ -56,6 +56,7 @@ export default function Home() {
   // Use a ref for message ID counter to avoid hydration issues
   const messageIdCounter = useRef(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   // Persist messages to localStorage
   const STORAGE_KEY = "voice-assistant-messages";
@@ -1057,19 +1058,46 @@ export default function Home() {
                         if (val && !isProcessing) {
                           setTextInput("");
                           handleTranscript(val);
+                          // Reset textarea height
+                          if (textareaRef.current) {
+                            textareaRef.current.style.height = "auto";
+                          }
                         }
                       }}
                     >
                       <div className="relative group">
                         <div className="absolute -inset-0.5 bg-gradient-to-r from-neon-blue/30 via-neon-purple/30 to-neon-green/30 rounded-2xl blur opacity-0 group-focus-within:opacity-100 transition-opacity duration-300" />
-                        <div className="relative flex items-center bg-dark-800/80 backdrop-blur-xl border border-dark-600/50 rounded-2xl px-4 py-2 focus-within:border-neon-blue/50 transition-all duration-300">
-                          <input
-                            type="text"
+                        <div className="relative flex items-end bg-dark-800/80 backdrop-blur-xl border border-dark-600/50 rounded-2xl px-4 py-2 focus-within:border-neon-blue/50 transition-all duration-300">
+                          <textarea
+                            ref={textareaRef}
                             value={textInput}
-                            onChange={(e) => setTextInput(e.target.value)}
+                            onChange={(e) => {
+                              setTextInput(e.target.value);
+                              // Auto-resize
+                              const ta = e.target;
+                              ta.style.height = "auto";
+                              ta.style.height =
+                                Math.min(ta.scrollHeight, 160) + "px";
+                            }}
+                            onKeyDown={(e) => {
+                              // Enter sends, Shift+Enter adds newline
+                              if (e.key === "Enter" && !e.shiftKey) {
+                                e.preventDefault();
+                                const val = textInput.trim();
+                                if (val && !isProcessing) {
+                                  setTextInput("");
+                                  handleTranscript(val);
+                                  // Reset height
+                                  if (textareaRef.current) {
+                                    textareaRef.current.style.height = "auto";
+                                  }
+                                }
+                              }
+                            }}
                             placeholder="Type a message..."
                             disabled={isProcessing}
-                            className="flex-1 bg-transparent text-white placeholder-gray-500 focus:outline-none py-2 text-base"
+                            rows={1}
+                            className="flex-1 bg-transparent text-white placeholder-gray-500 focus:outline-none py-2 text-base resize-none max-h-40 scrollbar-thin scrollbar-thumb-neon-blue/20 scrollbar-track-transparent"
                           />
                           <div className="flex items-center space-x-2 ml-2">
                             {/* Stop speaking button in input bar */}

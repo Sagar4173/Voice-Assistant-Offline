@@ -14,6 +14,61 @@ import {
 } from "lucide-react";
 import { ConversationMessage } from "@/types";
 
+// ─── Code Block with Copy Button ────────────────────────────────────────────
+
+function CodeBlock({ code, lang }: { code: string; lang: string }) {
+  const [copied, setCopied] = useState(false);
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (err) {
+      console.error("Failed to copy code:", err);
+    }
+  };
+
+  return (
+    <div className="my-3 rounded-xl overflow-hidden border border-dark-600/50 shadow-lg group/code">
+      <div className="flex items-center justify-between px-4 py-1.5 bg-dark-700/90 border-b border-dark-600/40">
+        <span className="text-[11px] font-mono text-gray-400 uppercase tracking-wider">
+          {lang || "code"}
+        </span>
+        <div className="flex items-center space-x-3">
+          <button
+            onClick={handleCopy}
+            className="flex items-center space-x-1.5 text-[11px] text-gray-400 hover:text-neon-green transition-colors duration-200"
+            title="Copy code"
+          >
+            {copied ? (
+              <>
+                <Check className="w-3.5 h-3.5 text-neon-green" />
+                <span className="text-neon-green font-medium">Copied!</span>
+              </>
+            ) : (
+              <>
+                <Copy className="w-3.5 h-3.5" />
+                <span>Copy</span>
+              </>
+            )}
+          </button>
+          <div className="flex space-x-1">
+            <span className="w-2.5 h-2.5 rounded-full bg-red-500/60" />
+            <span className="w-2.5 h-2.5 rounded-full bg-yellow-500/60" />
+            <span className="w-2.5 h-2.5 rounded-full bg-green-500/60" />
+          </div>
+        </div>
+      </div>
+      <pre className="p-4 bg-dark-900/80 overflow-x-auto scrollbar-thin scrollbar-thumb-neon-blue/20 scrollbar-track-transparent">
+        <code className="text-sm font-mono leading-relaxed text-gray-200">
+          {code}
+        </code>
+      </pre>
+    </div>
+  );
+}
+
 // ─── Lightweight Markdown Renderer ──────────────────────────────────────────
 
 /** Parse inline markdown: **bold**, *italic*, `code`, [links](url) */
@@ -101,30 +156,8 @@ function renderMarkdown(content: string): React.ReactNode {
         i++;
       }
       i++; // skip closing ```
-      elements.push(
-        <div
-          key={key++}
-          className="my-3 rounded-xl overflow-hidden border border-dark-600/50 shadow-lg"
-        >
-          {lang && (
-            <div className="flex items-center justify-between px-4 py-1.5 bg-dark-700/90 border-b border-dark-600/40">
-              <span className="text-[11px] font-mono text-gray-400 uppercase tracking-wider">
-                {lang}
-              </span>
-              <div className="flex space-x-1">
-                <span className="w-2.5 h-2.5 rounded-full bg-red-500/60" />
-                <span className="w-2.5 h-2.5 rounded-full bg-yellow-500/60" />
-                <span className="w-2.5 h-2.5 rounded-full bg-green-500/60" />
-              </div>
-            </div>
-          )}
-          <pre className="p-4 bg-dark-900/80 overflow-x-auto scrollbar-thin scrollbar-thumb-neon-blue/20 scrollbar-track-transparent">
-            <code className="text-sm font-mono leading-relaxed text-gray-200">
-              {codeLines.join("\n")}
-            </code>
-          </pre>
-        </div>,
-      );
+      const codeContent = codeLines.join("\n");
+      elements.push(<CodeBlock key={key++} code={codeContent} lang={lang} />);
       continue;
     }
 
