@@ -27,6 +27,8 @@ interface SmartVoiceInputProps {
   ) => Promise<string>;
   /** Current STT worker status */
   sttStatus?: string;
+  /** Compact mode — small inline button, no status text or rings */
+  compact?: boolean;
 }
 
 export default function SmartVoiceInput({
@@ -37,6 +39,7 @@ export default function SmartVoiceInput({
   className = "",
   sttProcessAudio,
   sttStatus,
+  compact = false,
 }: SmartVoiceInputProps) {
   const [isActive, setIsActive] = useState(false);
   const [currentTranscript, setCurrentTranscript] = useState("");
@@ -491,6 +494,7 @@ export default function SmartVoiceInput({
   const showButton = !showTextInput;
 
   if (!canUseVoice) {
+    if (compact) return null;
     return (
       <div className={`text-center py-8 ${className}`}>
         <div className="w-16 h-16 mx-auto bg-gray-200 rounded-full flex items-center justify-center mb-4">
@@ -504,6 +508,35 @@ export default function SmartVoiceInput({
           like Chrome, Edge, or Safari.
         </p>
       </div>
+    );
+  }
+
+  // ─── Compact mode: small inline mic button ───
+  if (compact) {
+    return (
+      <button
+        onClick={showActive ? handleStop : handleActivate}
+        disabled={disabled || isProcessing}
+        className={`relative p-2.5 rounded-xl transition-all duration-200 focus:outline-none disabled:opacity-40 disabled:cursor-not-allowed ${
+          showActive
+            ? "bg-red-500 hover:bg-red-600 text-white shadow-lg shadow-red-500/30"
+            : "bg-dark-700/60 hover:bg-dark-600/60 text-gray-400 hover:text-neon-blue border border-dark-600/30 hover:border-neon-blue/30"
+        } ${className}`}
+        title={showActive ? "Stop Recording" : "Voice Input"}
+      >
+        <ClientOnly fallback={<div className="w-5 h-5" />}>
+          {isProcessing || isProcessingRecording ? (
+            <Loader className="w-5 h-5 animate-spin" />
+          ) : showActive ? (
+            <Square className="w-5 h-5" />
+          ) : (
+            <Mic className="w-5 h-5" />
+          )}
+        </ClientOnly>
+        {showActive && (
+          <div className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-red-400 rounded-full animate-ping" />
+        )}
+      </button>
     );
   }
 

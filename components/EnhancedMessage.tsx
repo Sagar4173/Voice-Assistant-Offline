@@ -84,7 +84,7 @@ export default function EnhancedMessage({
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
     >
-      <div className={`flex ${isUser ? "justify-end" : "justify-start"} mb-6`}>
+      <div className={`flex ${isUser ? "justify-end" : "justify-start"} mb-3`}>
         <div
           className={`flex ${
             isUser ? "flex-row-reverse" : "flex-row"
