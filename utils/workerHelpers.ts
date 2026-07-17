@@ -1,11 +1,8 @@
-import { WorkerMessage, STTWorkerMessage } from "@/types";
+import { STTWorkerMessage } from "@/types";
 
-/**
- * Helper to post messages to workers with promise-based responses
- */
-export function postWorkerMessage<T = any>(
+async function postWorkerMessage<T = any>(
   worker: Worker,
-  message: WorkerMessage,
+  message: STTWorkerMessage | { type: string; payload: any },
   timeout = 30000,
 ): Promise<T> {
   return new Promise((resolve, reject) => {
@@ -107,35 +104,6 @@ export async function initializeSTTWorker(
 }
 
 /**
- * Process audio with STT worker
- */
-export async function processAudioWithSTT(
-  worker: Worker,
-  audioData: Float32Array,
-): Promise<string> {
-  const message: STTWorkerMessage = {
-    type: "PROCESS_AUDIO",
-    payload: { audioData },
-  };
-
-  const result = await postWorkerMessage<{ text: string }>(worker, message);
-  return result.text;
-}
-
-/**
- * Finalize STT processing
- */
-export async function finalizeSTT(worker: Worker): Promise<string> {
-  const message: STTWorkerMessage = {
-    type: "FINALIZE",
-    payload: {},
-  };
-
-  const result = await postWorkerMessage<{ text: string }>(worker, message);
-  return result.text;
-}
-
-/**
  * Create worker with error handling and cache-busting
  */
 export function createWorkerWithFallback(
@@ -206,20 +174,6 @@ export function terminateWorker(worker: Worker | null): void {
 }
 
 /**
- * Check if Web Workers are supported
- */
-export function isWebWorkerSupported(): boolean {
-  return typeof Worker !== "undefined";
-}
-
-/**
- * Check if SharedArrayBuffer is supported (needed for some WASM operations)
- */
-export function isSharedArrayBufferSupported(): boolean {
-  return typeof SharedArrayBuffer !== "undefined";
-}
-
-/**
  * Get worker capabilities
  */
 export function getWorkerCapabilities(): {
@@ -229,132 +183,9 @@ export function getWorkerCapabilities(): {
   audioWorklet: boolean;
 } {
   return {
-    webWorkers: isWebWorkerSupported(),
-    sharedArrayBuffer: isSharedArrayBufferSupported(),
+    webWorkers: typeof Worker !== "undefined",
+    sharedArrayBuffer: typeof SharedArrayBuffer !== "undefined",
     webAssembly: typeof WebAssembly !== "undefined",
     audioWorklet: typeof AudioWorklet !== "undefined",
   };
-}
-
-/**
- * Load WASM module in worker context
- */
-export async function loadWasmInWorker(
-  worker: Worker,
-  wasmPath: string,
-): Promise<void> {
-  const message = {
-    type: "LOAD_WASM",
-    payload: { wasmPath },
-  };
-
-  await postWorkerMessage(worker, message);
-}
-
-/**
- * Transfer array buffer to worker (for better performance)
- */
-export function transferArrayBuffer(
-  worker: Worker,
-  buffer: ArrayBuffer,
-  messageType: string,
-  additionalPayload: any = {},
-): void {
-  const message = {
-    type: messageType,
-    payload: {
-      ...additionalPayload,
-      buffer,
-    },
-  };
-
-  // Transfer the buffer instead of copying it
-  worker.postMessage(message, [buffer]);
-}
-
-/**
- * Batch process multiple audio chunks
- */
-export async function batchProcessAudio(
-  worker: Worker,
-  audioChunks: Float32Array[],
-  onProgress?: (progress: number) => void,
-): Promise<string[]> {
-  const results: string[] = [];
-
-  for (let i = 0; i < audioChunks.length; i++) {
-    try {
-      const result = await processAudioWithSTT(worker, audioChunks[i]);
-      results.push(result);
-
-      if (onProgress) {
-        onProgress((i + 1) / audioChunks.length);
-      }
-    } catch (error) {
-      console.error(`Error processing chunk ${i}:`, error);
-      results.push(""); // Empty result for failed chunks
-    }
-  }
-
-  return results;
-}
-
-/**
- * Worker pool manager for handling multiple workers
- */
-export class WorkerPool {
-  private workers: Worker[] = [];
-  private availableWorkers: Worker[] = [];
-  private busyWorkers: Set<Worker> = new Set();
-
-  constructor(
-    private workerPath: string,
-    private poolSize: number = navigator.hardwareConcurrency || 4,
-  ) {}
-
-  async initialize(): Promise<void> {
-    for (let i = 0; i < this.poolSize; i++) {
-      const worker = createWorkerWithFallback(this.workerPath);
-      if (worker) {
-        this.workers.push(worker);
-        this.availableWorkers.push(worker);
-      }
-    }
-  }
-
-  async getWorker(): Promise<Worker | null> {
-    if (this.availableWorkers.length > 0) {
-      const worker = this.availableWorkers.pop()!;
-      this.busyWorkers.add(worker);
-      return worker;
-    }
-
-    // Wait for a worker to become available
-    return new Promise((resolve) => {
-      const checkForWorker = () => {
-        if (this.availableWorkers.length > 0) {
-          const worker = this.availableWorkers.pop()!;
-          this.busyWorkers.add(worker);
-          resolve(worker);
-        } else {
-          setTimeout(checkForWorker, 10);
-        }
-      };
-      checkForWorker();
-    });
-  }
-
-  releaseWorker(worker: Worker): void {
-    if (this.busyWorkers.has(worker)) {
-      this.busyWorkers.delete(worker);
-      this.availableWorkers.push(worker);
-    }
-  }
-
-  terminate(): void {
-    this.workers.forEach(terminateWorker);
-    this.workers = [];
-    this.availableWorkers = [];
-    this.busyWorkers.clear();
-  }
 }

@@ -24,20 +24,23 @@ class TTSEngine {
       throw new Error("Speech synthesis not supported");
     }
 
-    // Wait for voices to load
+    if (this.isInitialized) return;
+
     return new Promise((resolve) => {
+      let pollCount = 0;
       const loadVoices = () => {
         this.voices = this.synthesis!.getVoices();
-        if (this.voices.length > 0) {
+        if (this.voices.length > 0 || pollCount >= 50) {
           this.isInitialized = true;
+          if (this.synthesis) this.synthesis.onvoiceschanged = null;
           resolve();
         } else {
-          // Some browsers need time to load voices
+          pollCount++;
           setTimeout(loadVoices, 100);
         }
       };
 
-      if (this.synthesis && this.synthesis.onvoiceschanged !== undefined) {
+      if (this.synthesis) {
         this.synthesis.onvoiceschanged = loadVoices;
       }
 
@@ -48,7 +51,7 @@ class TTSEngine {
   async synthesize(
     text: string,
     options: TTSEngineOptions = {}
-  ): Promise<Float32Array> {
+  ): Promise<void> {
     if (!this.synthesis || !this.isInitialized) {
       throw new Error("TTS engine not initialized");
     }
@@ -70,13 +73,8 @@ class TTSEngine {
       if (options.pitch !== undefined) utterance.pitch = options.pitch;
       if (options.volume !== undefined) utterance.volume = options.volume;
 
-      const estimatedDuration = this.estimateDuration(text, options.rate || 1);
-      const sampleRate = 22050;
-      const samples = Math.floor(estimatedDuration * sampleRate);
-
       utterance.onend = () => {
-        const audioBuffer = this.createSilenceBuffer(samples, sampleRate);
-        resolve(audioBuffer);
+        resolve();
       };
 
       utterance.onerror = (event) => {
@@ -91,20 +89,6 @@ class TTSEngine {
         reject(new Error("Speech synthesis not available"));
       }
     });
-  }
-
-  private estimateDuration(text: string, rate: number): number {
-    // Rough estimation: ~5 characters per second at normal rate
-    const baseRate = 5;
-    const adjustedRate = baseRate * rate;
-    return Math.max(1, text.length / adjustedRate);
-  }
-
-  private createSilenceBuffer(
-    samples: number,
-    _sampleRate: number
-  ): Float32Array {
-    return new Float32Array(samples);
   }
 
   async speakStream(text: string, options: TTSEngineOptions = {}): Promise<void> {

@@ -38,9 +38,18 @@ export function useVoiceRecording({
   const recordedBlobsRef = useRef<Blob[]>([]);
   const startTimeRef = useRef<number>(0);
   const animationFrameRef = useRef<number>(0);
+  const timeDomainDataRef = useRef<Uint8Array>(new Uint8Array(0));
+  const audioLevelRef = useRef(0);
+  const isRecordingRef = useRef(false);
+  const lastAudioLevelUpdateRef = useRef(0);
   const durationIntervalRef = useRef<NodeJS.Timeout | null>(null);
   const silenceTimerRef = useRef<number>(0);
+  const vadThresholdRef = useRef(vadThreshold);
+  const stopRecordingRef = useRef<() => void>(() => {});
   const SILENCE_TIMEOUT = 800;
+
+  // Keep refs in sync
+  vadThresholdRef.current = vadThreshold;
 
   // Check browser support
   useEffect(() => {
@@ -59,23 +68,49 @@ export function useVoiceRecording({
     checkSupport();
   }, []);
 
-  // Update audio level visualization
+  // Update audio level visualization and VAD (throttled to ~15fps for React state)
   const updateAudioLevel = useCallback(() => {
-    if (!analyserRef.current || !recordingState.isRecording) return;
+    if (!analyserRef.current || !isRecordingRef.current) return;
 
-    const dataArray = new Uint8Array(analyserRef.current.frequencyBinCount);
-    analyserRef.current.getByteFrequencyData(dataArray);
+    let dataArray = timeDomainDataRef.current;
+    if (dataArray.length !== analyserRef.current.frequencyBinCount) {
+      dataArray = new Uint8Array(analyserRef.current.frequencyBinCount);
+      timeDomainDataRef.current = dataArray;
+    }
+    const td = new Uint8Array(dataArray.length);
+    analyserRef.current.getByteTimeDomainData(td);
+    for (let i = 0; i < td.length; i++) dataArray[i] = td[i];
 
-    const average =
-      dataArray.reduce((sum, value) => sum + value, 0) / dataArray.length;
-    const level = average / 255;
+    let sum = 0;
+    for (let i = 0; i < dataArray.length; i++) {
+      const value = (dataArray[i] - 128) / 128;
+      sum += value * value;
+    }
+    const rms = Math.sqrt(sum / dataArray.length);
+    audioLevelRef.current = rms;
 
-    setRecordingState((prev) => ({ ...prev, audioLevel: level }));
+    const now = Date.now();
+    if (now - lastAudioLevelUpdateRef.current > 66) {
+      lastAudioLevelUpdateRef.current = now;
+      setRecordingState((prev) => ({ ...prev, audioLevel: rms }));
+    }
 
-    if (recordingState.isRecording) {
+    if (rms < vadThresholdRef.current) {
+      if (silenceTimerRef.current === 0) {
+        silenceTimerRef.current = Date.now();
+      } else if (Date.now() - silenceTimerRef.current > SILENCE_TIMEOUT) {
+        silenceTimerRef.current = 0;
+        stopRecordingRef.current();
+        return;
+      }
+    } else {
+      silenceTimerRef.current = 0;
+    }
+
+    if (isRecordingRef.current) {
       animationFrameRef.current = requestAnimationFrame(updateAudioLevel);
     }
-  }, [recordingState.isRecording]);
+  }, []);
 
   // Start recording
   const startRecording = useCallback(async () => {
@@ -239,7 +274,9 @@ export function useVoiceRecording({
         analyserRef.current = null;
         mediaRecorderRef.current = null;
         recordedBlobsRef.current = [];
-        setRecordingState({
+        isRecordingRef.current = false;
+
+      setRecordingState({
           isRecording: false,
           isPaused: false,
           duration: 0,
@@ -460,24 +497,15 @@ export function useVoiceRecording({
     }
   }, [recordingState.isRecording]);
 
-  // VAD: auto-stop recording on sustained silence
+  // Keep stopRecordingRef in sync for VAD
   useEffect(() => {
-    if (!recordingState.isRecording) {
-      silenceTimerRef.current = 0;
-      return;
-    }
+    stopRecordingRef.current = stopRecording;
+  }, [stopRecording]);
 
-    if (recordingState.audioLevel < vadThreshold) {
-      if (silenceTimerRef.current === 0) {
-        silenceTimerRef.current = Date.now();
-      } else if (Date.now() - silenceTimerRef.current > SILENCE_TIMEOUT) {
-        silenceTimerRef.current = 0;
-        stopRecording();
-      }
-    } else {
-      silenceTimerRef.current = 0;
-    }
-  }, [recordingState.audioLevel, recordingState.isRecording, stopRecording, vadThreshold]);
+  // Keep isRecordingRef in sync
+  useEffect(() => {
+    isRecordingRef.current = recordingState.isRecording;
+  }, [recordingState.isRecording]);
 
   // Pause recording
   const pauseRecording = useCallback(() => {
@@ -568,5 +596,6 @@ export function useVoiceRecording({
     // Utilities
     getAudioConfiguration,
     formatDuration,
+    timeDomainDataRef,
   };
 }

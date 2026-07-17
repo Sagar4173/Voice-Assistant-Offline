@@ -1,6 +1,6 @@
 # Voice Assistant — Offline-First AI Voice Interface
 
-[![Next.js](https://img.shields.io/badge/Next.js-16.1.6-black?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org/)
+[![Next.js](https://img.shields.io/badge/Next.js-16.2.10-black?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 
@@ -13,21 +13,21 @@ A real-time voice assistant with speech-to-text, AI chat, and text-to-speech —
 | Speech-to-Text (Web Speech API) | ✅ Working | Requires internet, live mic only |
 | Speech-to-Text (Whisper offline) | ✅ Working | Via Transformers.js, ~150MB model download |
 | AI Responses (Gemini) | ✅ Working | Requires API key + internet, streaming supported |
-| AI Responses (Local LLM) | ⚠️ Experimental | Via Transformers.js, ~250MB, slow first inference |
+| AI Responses (Local LLM) | ⚠️ Experimental | Via Transformers.js, ~250MB, slow first inference. Falls back from Gemini when offline or unavailable. |
 | Text-to-Speech | ✅ Working | Web Speech API, browser-native |
 | PWA / Offline Caching | ✅ Working | Service worker with cache-first strategy |
 | Voice Activity Detection | ✅ Working | Configurable silence threshold |
-| Keyboard Shortcuts | ✅ Working | Space, Esc, Ctrl+Enter, M |
-| Conversation History | ✅ Working | Stored in IndexedDB, searchable |
+| Keyboard Shortcuts | ✅ Working | Space (focus mic), Esc (stop/cancel), Ctrl+Enter (send), Ctrl+K (focus input), M (toggle mute) |
+| Conversation History | ✅ Working | Stored in localStorage, auto-saves last 50 messages |
 
 ## Features
 
 - Real-time voice recording with VAD auto-stop and waveform visualization
 - Speech-to-text via Web Speech API and offline Whisper (Transformers.js)
 - AI responses via Gemini streaming SSE with local LLM fallback
-- Text-to-speech with streaming playback
-- Keyboard shortcuts (Ctrl+Enter, Escape, Ctrl+K)
-- Dark/cyber-themed UI with theme toggle (Neon Dark / Minimal)
+- Text-to-speech with streaming playback via Web Speech API
+- Keyboard shortcuts (Ctrl+Enter, Escape, Ctrl+K, Space, M)
+- Dark/cyber-themed UI
 - Offline mode with request queuing
 - Conversation history with localStorage persistence
 - Performance metrics panel
@@ -54,6 +54,34 @@ The app follows a three-tier pipeline:
 **STT** (Web Speech API / Whisper via Transformers.js) → **AI** (Gemini SSE / local LLM fallback) → **TTS** (streaming speech synthesis)
 
 Input is transcribed, sent to an AI model for response generation, and the response is spoken back to the user — all with offline fallback at every stage.
+
+## Deployment
+
+### Vercel (Recommended)
+
+This project is optimized for Vercel deployment. Auto-deploy is enabled — pushing to the connected Git branch triggers a production build.
+
+**Required environment variable (set in Vercel dashboard):**
+
+| Variable | Value | Notes |
+|---|---|---|
+| `GEMINI_API_KEY` | Your Google Gemini API key | Get one at https://aistudio.google.com/app/apikey |
+
+Optional variables (all have safe defaults):
+| Variable | Default | Notes |
+|---|---|---|
+| `NEXT_PUBLIC_APP_NAME` | `Voice Assistant` | Display name |
+| `NEXT_PUBLIC_MAX_RECORDING_DURATION` | `300000` | 5 minutes in ms |
+| `NEXT_PUBLIC_AUDIO_SAMPLE_RATE` | `16000` | 16 kHz for Whisper |
+
+The `vercel.json` at project root explicitly configures the Next.js framework. If removed, Vercel auto-detects it automatically.
+
+### Manual Build
+
+```bash
+npm run build
+npm start
+```
 
 ## Screenshots
 

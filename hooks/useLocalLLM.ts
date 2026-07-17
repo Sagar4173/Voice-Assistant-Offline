@@ -18,6 +18,7 @@ export function useLocalLLM() {
   });
   const loadStartedRef = useRef(false);
   const generateCallbacksRef = useRef<Map<string, { resolve: (v: string) => void; reject: (e: Error) => void }>>(new Map());
+  const timeoutIdsRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
 
   const startLoad = useCallback(() => {
     if (loadStartedRef.current) return;
@@ -109,12 +110,14 @@ export function useLocalLLM() {
           id,
         });
 
-        setTimeout(() => {
+        const timeoutId = setTimeout(() => {
+          timeoutIdsRef.current.delete(timeoutId);
           if (generateCallbacksRef.current.has(id)) {
             generateCallbacksRef.current.delete(id);
             reject(new Error("Local AI generation timed out"));
           }
         }, 60000);
+        timeoutIdsRef.current.add(timeoutId);
       });
     },
     [state.status],
@@ -131,8 +134,12 @@ export function useLocalLLM() {
   }, [startLoad]);
 
   useEffect(() => {
+    const timeoutIds = timeoutIdsRef.current;
+    const generateCallbacks = generateCallbacksRef.current;
     return () => {
-      generateCallbacksRef.current.clear();
+      for (const tid of timeoutIds) clearTimeout(tid);
+      timeoutIds.clear();
+      generateCallbacks.clear();
       if (workerRef.current) {
         workerRef.current.terminate();
         workerRef.current = null;

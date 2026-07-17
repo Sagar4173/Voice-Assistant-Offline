@@ -44,9 +44,7 @@ async function loadModel(modelPath) {
     try {
       TransformersModule = await import("/vendor/transformers.min.js");
     } catch {
-      TransformersModule = await import(
-        "https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2/dist/transformers.min.js"
-      );
+      throw new Error("Transformers.js vendor file not found. Ensure /vendor/transformers.min.js exists for offline use.");
     }
 
     const pipeline = (self.Transformers || TransformersModule)?.pipeline;
@@ -127,7 +125,7 @@ self.addEventListener("message", async (event) => {
     }
     const timeout = setTimeout(() => {
     self.postMessage({ type: "ERROR", payload: { error: "Generation timed out" }, id });
-  }, 60000);
+  }, 120000);
 
     try {
       const { text, history = [] } = payload;
@@ -166,5 +164,9 @@ self.addEventListener("message", async (event) => {
       payload: { isLoaded, isLoading, model: loadedModel },
       id,
     });
+  }
+
+  if (type !== "INITIALIZE" && type !== "GENERATE" && type !== "GET_STATUS") {
+    self.postMessage({ type: "ERROR", id, payload: { error: `Unknown message type: ${type}` } });
   }
 });

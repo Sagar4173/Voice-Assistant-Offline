@@ -7,6 +7,14 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   if (!message || typeof message !== "string" || !message.trim()) {
     return res.status(400).json({ error: "Message required" });
   }
+  if (!Array.isArray(conversationHistory)) {
+    return res.status(400).json({ error: "conversationHistory must be an array" });
+  }
+  for (const msg of conversationHistory) {
+    if (!msg || typeof msg.content !== "string" || (msg.role !== "user" && msg.role !== "assistant")) {
+      return res.status(400).json({ error: "Invalid conversationHistory entry" });
+    }
+  }
 
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) return res.status(500).json({ error: "API key not configured" });
@@ -17,7 +25,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
   geminiMessages.push({ role: "user", parts: [{ text: message }] });
 
-  const MODELS = ["gemini-3.1-flash-lite", "gemini-3.5-flash", "gemini-2.0-flash"];
+  const MODELS = ["gemini-2.0-flash", "gemini-1.5-flash"];
 
   const body = JSON.stringify({
     contents: geminiMessages,
@@ -40,8 +48,15 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   let geminiRes: Response | null = null;
   for (const model of MODELS) {
     geminiRes = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse&key=${apiKey}`,
-      { method: "POST", headers: { "Content-Type": "application/json" }, body },
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:streamGenerateContent?alt=sse`,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body,
+      },
     );
     if (geminiRes.ok) break;
     if (geminiRes.status === 429 || geminiRes.status === 404) continue;

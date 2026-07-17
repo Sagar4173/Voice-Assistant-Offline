@@ -4,13 +4,9 @@ export class AudioFeedbackManager {
   private gainNode: GainNode | null = null;
   private isEnabled: boolean = true;
 
-  constructor() {
-    this.initialize();
-  }
-
-  private async initialize() {
+  private async ensureContext() {
+    if (this.audioContext) return;
     if (typeof window === "undefined") return;
-
     try {
       const AudioCtx = AudioContext || (window as any).webkitAudioContext;
       this.audioContext = new AudioCtx();
@@ -18,6 +14,13 @@ export class AudioFeedbackManager {
       this.gainNode.connect(this.audioContext.destination);
     } catch (error) {
       console.warn("Audio feedback not available:", error);
+    }
+  }
+
+  private async ensureResumed() {
+    await this.ensureContext();
+    if (this.audioContext?.state === "suspended") {
+      await this.audioContext.resume();
     }
   }
 
@@ -61,34 +64,39 @@ export class AudioFeedbackManager {
 
   // Premium audio feedback sounds
   async playRecordingStart() {
+    await this.ensureResumed();
     await this.createTone(800, 0.15);
     await this.createTone(1000, 0.1);
   }
 
   async playRecordingStop() {
+    await this.ensureResumed();
     await this.createTone(1000, 0.15);
     await this.createTone(600, 0.1);
   }
 
   async playSuccess() {
-    await this.createTone(523.25, 0.2); // C5
-    await this.createTone(659.25, 0.2); // E5
-    await this.createTone(783.99, 0.3); // G5
+    await this.ensureResumed();
+    await this.createTone(523.25, 0.2);
+    await this.createTone(659.25, 0.2);
+    await this.createTone(783.99, 0.3);
   }
 
   async playError() {
+    await this.ensureResumed();
     await this.createTone(300, 0.2);
     await this.createTone(250, 0.2);
     await this.createTone(200, 0.3);
   }
 
   async playNotification() {
+    await this.ensureResumed();
     await this.createTone(800, 0.1);
     await this.createTone(1200, 0.1);
   }
 
   async playProcessing() {
-    // Gentle processing sound
+    await this.ensureResumed();
     for (let i = 0; i < 3; i++) {
       await this.createTone(400 + i * 100, 0.1, "triangle");
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -96,15 +104,17 @@ export class AudioFeedbackManager {
   }
 
   async playConnected() {
-    await this.createTone(440, 0.1); // A4
-    await this.createTone(554.37, 0.1); // C#5
-    await this.createTone(659.25, 0.2); // E5
+    await this.ensureResumed();
+    await this.createTone(440, 0.1);
+    await this.createTone(554.37, 0.1);
+    await this.createTone(659.25, 0.2);
   }
 
   async playDisconnected() {
-    await this.createTone(659.25, 0.1); // E5
-    await this.createTone(554.37, 0.1); // C#5
-    await this.createTone(440, 0.2); // A4
+    await this.ensureResumed();
+    await this.createTone(659.25, 0.1);
+    await this.createTone(554.37, 0.1);
+    await this.createTone(440, 0.2);
   }
 
   // Cleanup

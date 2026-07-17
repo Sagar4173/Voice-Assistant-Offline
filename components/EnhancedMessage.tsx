@@ -15,7 +15,7 @@ import { ConversationMessage } from "@/types";
 
 // ─── Code Block with Copy Button ────────────────────────────────────────────
 
-function CodeBlock({ code, lang }: { code: string; lang: string }) {
+const CodeBlock = React.memo(function CodeBlock({ code, lang }: { code: string; lang: string }) {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
@@ -66,9 +66,7 @@ function CodeBlock({ code, lang }: { code: string; lang: string }) {
       </pre>
     </div>
   );
-}
-
-// ─── Lightweight Markdown Renderer ──────────────────────────────────────────
+});
 
 /** Parse inline markdown: **bold**, *italic*, `code`, [links](url) */
 function renderInline(text: string): React.ReactNode[] {
@@ -254,7 +252,7 @@ interface EnhancedMessageProps {
   className?: string;
 }
 
-export default function EnhancedMessage({
+export default React.memo(function EnhancedMessage({
   message,
   onPlayAudio,
   onDelete,
@@ -270,6 +268,7 @@ export default function EnhancedMessage({
 
   const isUser = message.type === "user";
   const isAssistant = message.type === "assistant";
+  const renderedContent = useMemo(() => renderMarkdown(message.content), [message.content]);
 
   const copyToClipboard = async () => {
     try {
@@ -287,13 +286,16 @@ export default function EnhancedMessage({
     }
   };
 
-  // Auto-scroll effect for new messages
+  // Auto-scroll effect for new messages (only last message to avoid thrash)
   useEffect(() => {
     if (messageRef.current) {
-      messageRef.current.scrollIntoView({
-        behavior: "smooth",
-        block: "nearest",
-      });
+      const parent = messageRef.current.parentElement;
+      if (parent && parent.lastElementChild === messageRef.current) {
+        messageRef.current.scrollIntoView({
+          behavior: "smooth",
+          block: "nearest",
+        });
+      }
     }
   }, []);
 
@@ -369,7 +371,7 @@ export default function EnhancedMessage({
               <div className="relative z-10 text-sm sm:text-base">
                 {isAssistant ? (
                   <div className="markdown-content space-y-1">
-                    {renderMarkdown(message.content)}
+                    {renderedContent}
                   </div>
                 ) : (
                   <p className="leading-relaxed whitespace-pre-wrap">
@@ -493,4 +495,4 @@ export default function EnhancedMessage({
       </div>
     </div>
   );
-}
+});

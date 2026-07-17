@@ -68,6 +68,28 @@ export default async function handler(
       });
     }
 
+    // Validate conversationHistory if provided
+    if (!Array.isArray(conversationHistory)) {
+      return res.status(400).json({
+        error: "Invalid request",
+        code: 400,
+        message: "conversationHistory must be an array",
+      });
+    }
+    for (const msg of conversationHistory) {
+      if (
+        !msg ||
+        typeof msg.content !== "string" ||
+        (msg.role !== "user" && msg.role !== "assistant")
+      ) {
+        return res.status(400).json({
+          error: "Invalid request",
+          code: 400,
+          message: "Each conversationHistory entry must have a string content and role of 'user' or 'assistant'",
+        });
+      }
+    }
+
     // Check for API key
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
@@ -127,21 +149,21 @@ export default async function handler(
     // As of July 2026, gemini-2.5-* models are unavailable to new users
     // and older models have free-tier quotas of 0.
     const MODELS = [
-      "gemini-3.1-flash-lite",
-      "gemini-3.5-flash",
       "gemini-2.0-flash",
+      "gemini-1.5-flash",
     ];
 
     let geminiResponse: Response | null = null;
     let lastErrorData: any = null;
 
     for (const model of MODELS) {
-      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+      const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
 
       geminiResponse = await fetch(geminiUrl, {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
         },
         body: JSON.stringify(geminiRequest),
       });

@@ -22,16 +22,15 @@ import { WorkerStatus } from "@/types";
 interface SettingsPanelProps {
   isOpen: boolean;
   onClose: () => void;
-  sttDownloadProgress?: number;
+  sttModelStatus?: { status: "idle" | "loading" | "downloading" | "ready" | "error"; progress: number; error?: string };
   workerStatus?: WorkerStatus;
 }
 
-export default function SettingsPanel({ isOpen, onClose, sttDownloadProgress = 0, workerStatus }: SettingsPanelProps) {
+export default function SettingsPanel({ isOpen, onClose, sttModelStatus = { status: "idle", progress: 0 }, workerStatus }: SettingsPanelProps) {
   const { preferences, updatePreference, resetPreferences } =
     useUserPreferences();
   const llm = useLocalLLM();
   const [activeTab, setActiveTab] = useState("audio");
-  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
   const tabs = [
     { id: "audio", label: "Audio", icon: Volume2 },
@@ -47,7 +46,6 @@ export default function SettingsPanel({ isOpen, onClose, sttDownloadProgress = 0
     value: (typeof preferences)[K],
   ) => {
     updatePreference(key, value);
-    setHasUnsavedChanges(true);
 
     // Provide audio feedback for settings changes
     if (preferences.audioFeedbackEnabled && key !== "audioFeedbackEnabled") {
@@ -73,9 +71,6 @@ export default function SettingsPanel({ isOpen, onClose, sttDownloadProgress = 0
             </h2>
           </div>
           <div className="flex items-center space-x-2">
-            {hasUnsavedChanges && (
-              <span className="text-sm text-amber-400">Unsaved changes</span>
-            )}
             <button
               onClick={onClose}
               className="p-2 hover:bg-dark-600/50 rounded-lg transition-colors text-gray-400 hover:text-white"
@@ -224,7 +219,7 @@ export default function SettingsPanel({ isOpen, onClose, sttDownloadProgress = 0
                         VAD Sensitivity
                       </label>
                       <span className="text-sm text-gray-400">
-                        {Math.round((preferences as any).vadThreshold * 100)}%
+                        {Math.round(preferences.vadThreshold * 100)}%
                       </span>
                     </div>
                     <input
@@ -232,9 +227,9 @@ export default function SettingsPanel({ isOpen, onClose, sttDownloadProgress = 0
                       min="0.01"
                       max="0.1"
                       step="0.005"
-                      value={(preferences as any).vadThreshold}
+                      value={preferences.vadThreshold}
                       onChange={(e) =>
-                        handlePreferenceChange("vadThreshold" as any, parseFloat(e.target.value))
+                        handlePreferenceChange("vadThreshold", parseFloat(e.target.value))
                       }
                       title="Voice activity detection sensitivity"
                       className="w-full"
@@ -278,7 +273,7 @@ export default function SettingsPanel({ isOpen, onClose, sttDownloadProgress = 0
                         <button
                           onClick={() =>
                             handlePreferenceChange(
-                              option.key as any,
+                              option.key as keyof typeof preferences,
                               !preferences[
                                 option.key as keyof typeof preferences
                               ],
@@ -332,7 +327,7 @@ export default function SettingsPanel({ isOpen, onClose, sttDownloadProgress = 0
                           onClick={() =>
                             handlePreferenceChange(
                               "fontSize",
-                              size.value as any,
+                              size.value as "small" | "medium" | "large",
                             )
                           }
                           className={`p-3 rounded-lg border-2 transition-colors ${
@@ -388,7 +383,7 @@ export default function SettingsPanel({ isOpen, onClose, sttDownloadProgress = 0
                         <button
                           onClick={() =>
                             handlePreferenceChange(
-                              option.key as any,
+                              option.key as keyof typeof preferences,
                               !preferences[
                                 option.key as keyof typeof preferences
                               ],
@@ -437,12 +432,12 @@ export default function SettingsPanel({ isOpen, onClose, sttDownloadProgress = 0
                         workerStatus?.stt === "ready" ? "bg-neon-green" : workerStatus?.stt === "loading" || workerStatus?.stt === "initializing" ? "bg-neon-yellow animate-pulse" : "bg-red-500"
                       }`} />
                       <span className="text-sm text-gray-400">
-                        {workerStatus?.stt === "ready" ? "Loaded" : workerStatus?.stt === "loading" || workerStatus?.stt === "initializing" ? sttDownloadProgress > 0 && sttDownloadProgress < 1 ? `Downloading (${Math.round(sttDownloadProgress * 100)}%)...` : "Loading..." : workerStatus?.stt === "fallback" ? "Fallback mode" : "Not initialized"}
+                        {sttModelStatus.status === "ready" ? "Loaded" : sttModelStatus.status === "downloading" ? `Downloading (${Math.round(sttModelStatus.progress * 100)}%)...` : sttModelStatus.status === "loading" ? "Loading..." : sttModelStatus.status === "error" ? "Error" : "Not initialized"}
                       </span>
                     </div>
-                    {sttDownloadProgress > 0 && sttDownloadProgress < 1 && (
-                      <div className="w-full bg-dark-700 rounded-full h-2 mb-2">
-                        <div className="h-2 rounded-full bg-neon-blue transition-all duration-300" style={{ width: `${Math.round(sttDownloadProgress * 100)}%` }} />
+                    {sttModelStatus.status === "downloading" && (
+                      <div className="h-2 w-full rounded-full bg-white/10">
+                        <div className="h-2 rounded-full bg-neon-blue transition-all duration-300" style={{ width: `${Math.round(sttModelStatus.progress * 100)}%` }} />
                       </div>
                     )}
                   </div>
@@ -518,7 +513,7 @@ export default function SettingsPanel({ isOpen, onClose, sttDownloadProgress = 0
                         <button
                           onClick={() =>
                             handlePreferenceChange(
-                              option.key as any,
+                              option.key as keyof typeof preferences,
                               !preferences[
                                 option.key as keyof typeof preferences
                               ],
@@ -592,7 +587,7 @@ export default function SettingsPanel({ isOpen, onClose, sttDownloadProgress = 0
                         <button
                           onClick={() =>
                             handlePreferenceChange(
-                              option.key as any,
+                              option.key as keyof typeof preferences,
                               !preferences[
                                 option.key as keyof typeof preferences
                               ],
@@ -754,12 +749,12 @@ export default function SettingsPanel({ isOpen, onClose, sttDownloadProgress = 0
                         workerStatus?.stt === "ready" ? "bg-neon-green" : workerStatus?.stt === "loading" ? "bg-neon-yellow animate-pulse" : "bg-red-500"
                       }`} />
                       <span className="text-sm text-gray-400">
-                        {workerStatus?.stt === "ready" ? "Whisper tiny.en loaded" : workerStatus?.stt === "loading" ? sttDownloadProgress > 0 && sttDownloadProgress < 1 ? `Downloading (${Math.round(sttDownloadProgress * 100)}%)...` : "Loading..." : "Not initialized"}
+                        {sttModelStatus.status === "ready" ? "Whisper tiny.en loaded" : sttModelStatus.status === "downloading" ? `Downloading (${Math.round(sttModelStatus.progress * 100)}%)...` : sttModelStatus.status === "loading" ? "Loading..." : "Not initialized"}
                       </span>
                     </div>
-                    {sttDownloadProgress > 0 && sttDownloadProgress < 1 && (
-                      <div className="w-full bg-dark-700 rounded-full h-1.5 mt-2">
-                        <div className="h-1.5 rounded-full bg-neon-blue transition-all duration-300" style={{ width: `${Math.round(sttDownloadProgress * 100)}%` }} />
+                    {sttModelStatus.status === "downloading" && (
+                      <div className="h-1.5 w-full rounded-full bg-white/10">
+                        <div className="h-1.5 rounded-full bg-neon-blue transition-all duration-300" style={{ width: `${Math.round(sttModelStatus.progress * 100)}%` }} />
                       </div>
                     )}
                   </div>
@@ -782,19 +777,10 @@ export default function SettingsPanel({ isOpen, onClose, sttDownloadProgress = 0
           <div className="flex items-center space-x-3">
             <button
               onClick={onClose}
-              className="px-4 py-2 text-gray-400 hover:text-white transition-colors"
-            >
-              Cancel
-            </button>
-            <button
-              onClick={() => {
-                setHasUnsavedChanges(false);
-                onClose();
-              }}
               className="flex items-center space-x-2 px-4 py-2 bg-neon-blue text-dark-900 font-semibold rounded-lg hover:bg-neon-blue/90 transition-colors"
             >
               <Save className="w-4 h-4" />
-              <span>Save & Close</span>
+              <span>Close</span>
             </button>
           </div>
         </div>

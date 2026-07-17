@@ -79,7 +79,6 @@ export interface ConversationMessage {
   type: "user" | "assistant";
   content: string;
   timestamp: number;
-  audioUrl?: string;
 }
 
 export interface Conversation {

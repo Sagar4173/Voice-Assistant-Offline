@@ -124,6 +124,7 @@ export default function VoiceRecorder({
     pauseRecording,
     resumeRecording,
     formatDuration,
+    timeDomainDataRef,
   } = useVoiceRecording({
     onAudioChunk: handleAudioChunk,
     onRecordingComplete: handleRecordingComplete,
@@ -171,23 +172,37 @@ export default function VoiceRecorder({
     ctx.clearRect(0, 0, width, height);
 
     if (recordingState.isRecording || recordingState.audioLevel > 0) {
-      const centerY = height / 2;
-      const level = Math.min(1, recordingState.audioLevel * 10);
-      const amplitude = level * (height * 0.4);
+      const data = timeDomainDataRef.current;
+      const hasData = data.length > 0;
 
       ctx.beginPath();
       ctx.strokeStyle = recordingState.isRecording ? "#00d4ff" : "#666";
       ctx.lineWidth = 2;
 
-      for (let x = 0; x < width; x++) {
-        const phase = (x / width) * Math.PI * 4;
-        const y = centerY + Math.sin(phase) * amplitude * (x / width);
-        if (x === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
+      if (hasData) {
+        const sliceWidth = width / data.length;
+        for (let i = 0; i < data.length; i++) {
+          const v = (data[i] - 128) / 128;
+          const w = v * (height * 0.35);
+          const y = height / 2 + w;
+          const x = i * sliceWidth;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+      } else {
+        const centerY = height / 2;
+        const level = Math.min(1, recordingState.audioLevel * 10);
+        const amplitude = level * (height * 0.4);
+        for (let x = 0; x < width; x++) {
+          const phase = (x / width) * Math.PI * 4;
+          const y = centerY + Math.sin(phase) * amplitude * (x / width);
+          if (x === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
       }
       ctx.stroke();
     }
-  }, [recordingState.audioLevel, recordingState.isRecording]);
+  }, [recordingState.audioLevel, recordingState.isRecording, timeDomainDataRef]);
 
   if (!isSupported) {
     return (

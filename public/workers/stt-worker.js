@@ -24,9 +24,7 @@ async function loadModel() {
     try {
       TransformersModule = await import("/vendor/transformers.min.js");
     } catch {
-      TransformersModule = await import(
-        "https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2/dist/transformers.min.js"
-      );
+      throw new Error("Transformers.js vendor file not found. Ensure /vendor/transformers.min.js exists for offline use.");
     }
 
     const createPipeline = (self.Transformers || TransformersModule)?.pipeline;
@@ -119,6 +117,9 @@ self.addEventListener("message", async (event) => {
       case "GET_STATUS":
         self.postMessage({ type: "STATUS", id, payload: { isLoaded, model: "Xenova/whisper-tiny.en" } });
         break;
+
+      default:
+        self.postMessage({ type: "ERROR", id, payload: { error: `Unknown message type: ${type}` } });
     }
   } catch (error) {
     self.postMessage({ type: "ERROR", id, payload: { error: error.message } });

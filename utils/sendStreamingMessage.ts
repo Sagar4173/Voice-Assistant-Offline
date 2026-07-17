@@ -8,6 +8,7 @@ export async function sendStreamingMessage(
   message: string,
   history: Array<{ role: string; content: string }>,
   callbacks: StreamCallbacks,
+  signal: AbortSignal,
 ): Promise<void> {
   const { onToken, onDone, onError } = callbacks;
 
@@ -16,6 +17,7 @@ export async function sendStreamingMessage(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ message, conversationHistory: history }),
+      signal,
     });
 
     if (!res.ok) {

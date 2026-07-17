@@ -24,6 +24,7 @@ import HydrationSafe from "@/components/HydrationSafe";
 import EnhancedHeader from "@/components/EnhancedHeader";
 import EnhancedMessage from "@/components/EnhancedMessage";
 import { useWebWorkers } from "@/hooks/useWebWorkers";
+import { useLocalLLM } from "@/hooks/useLocalLLM";
 import { ttsEngine } from "@/utils/ttsEngine";
 import { useOfflineStatus } from "@/hooks/useOfflineStatus";
 import {
@@ -31,6 +32,7 @@ import {
   PerformanceMetrics as IPerformanceMetrics,
 } from "@/types";
 import { performanceTracker } from "@/utils/performanceTracker";
+import { sendStreamingMessage } from "@/utils/sendStreamingMessage";
 import { queueChatRequest, processOfflineQueue } from "@/utils/offlineQueue";
 import AccessibilityEnhancement from "@/components/AccessibilityEnhancement";
 import SettingsPanel from "@/components/SettingsPanel";
@@ -39,6 +41,7 @@ import OfflineIndicator from "@/components/OfflineIndicator";
 import PerformanceMetricsComponent from "@/components/PerformanceMetrics";
 import { useUserPreferences } from "@/hooks/useUserPreferences";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
+import ErrorBoundary from "@/components/ErrorBoundary";
 
 export default function Home() {
   const [messages, setMessages] = useState<ConversationMessage[]>([]);
@@ -70,13 +73,17 @@ export default function Home() {
       if (saved) {
         const parsed: ConversationMessage[] = JSON.parse(saved);
         if (Array.isArray(parsed) && parsed.length > 0) {
-          setMessages(parsed);
-          // Set counter past existing IDs to avoid collisions
-          const maxId = parsed.reduce((max, m) => {
-            const num = parseInt(m.id.replace("msg-", ""), 10);
-            return isNaN(num) ? max : Math.max(max, num);
-          }, 0);
-          messageIdCounter.current = maxId;
+          const validMessages = parsed.filter(
+            (m) => m && typeof m.id === "string" && m.id.startsWith("msg-") && m.type && m.content
+          );
+          if (validMessages.length > 0) {
+            setMessages(validMessages);
+            const maxId = validMessages.reduce((max, m) => {
+              const num = parseInt(m.id.replace("msg-", ""), 10);
+              return isNaN(num) ? max : Math.max(max, num);
+            }, 0);
+            messageIdCounter.current = maxId;
+          }
         }
       }
     } catch (e) {
@@ -88,14 +95,18 @@ export default function Home() {
   useEffect(() => {
     try {
       if (messages.length > 0) {
-        // Keep last 50 messages to avoid storage bloat
         const toSave = messages.slice(-50);
         localStorage.setItem(STORAGE_KEY, JSON.stringify(toSave));
       } else {
         localStorage.removeItem(STORAGE_KEY);
       }
     } catch (e) {
-      console.warn("Failed to save messages:", e);
+      if (e instanceof DOMException && e.name === "QuotaExceededError") {
+        console.warn("localStorage quota exceeded — clearing old messages");
+        localStorage.removeItem(STORAGE_KEY);
+      } else {
+        console.warn("Failed to save messages:", e);
+      }
     }
   }, [messages]);
 
@@ -105,12 +116,20 @@ export default function Home() {
     areWorkersReady,
     error: workerError,
     sttDownloadProgress,
+    sttModelStatus,
   } = useWebWorkers({
     onError: (err) => setError(err.message),
   });
 
-  const { isOnline, processQueue } = useOfflineStatus();
-  const { preferences } = useUserPreferences();
+  const { isOnline } = useOfflineStatus();
+  const { preferences, updatePreference } = useUserPreferences();
+  const localLLM = useLocalLLM();
+
+  // Start loading local LLM in background on mount
+  useEffect(() => {
+    localLLM.startLoad();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Stop speaking and reset state
   const handleStopSpeaking = useCallback(() => {
@@ -120,13 +139,12 @@ export default function Home() {
 
   // Add a message to the conversation
   const addMessage = useCallback(
-    (type: "user" | "assistant", content: string, audioUrl?: string) => {
+    (type: "user" | "assistant", content: string) => {
       const message: ConversationMessage = {
         id: `msg-${++messageIdCounter.current}`,
         type,
         content,
         timestamp: Date.now(),
-        audioUrl,
       };
       setMessages((prev) => [...prev, message]);
       return message;
@@ -134,11 +152,29 @@ export default function Home() {
     [],
   );
 
+  // Update last assistant message's content (used for streaming)
+  const updateLastAssistantMessage = useCallback((content: string) => {
+    setMessages((prev) => {
+      const updated = [...prev];
+      for (let i = updated.length - 1; i >= 0; i--) {
+        if (updated[i].type === "assistant") {
+          updated[i] = { ...updated[i], content };
+          break;
+        }
+      }
+      return updated;
+    });
+  }, []);
+
+  const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
+
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+
   // Handle speech transcript processing
   const handleTranscript = useCallback(
     async (transcript: string) => {
       // Filter Whisper noise artifacts before processing
-      // Match any [UPPERCASE_TAG] pattern Whisper uses for non-speech events
       const cleaned = (transcript || "")
         .replace(/\[[A-Z_]+\]/g, "")
         .replace(/^[\s.,!?;:]+$/, "")
@@ -161,94 +197,154 @@ export default function Home() {
         // Step 1: API Call to Gemini (skip STT since we already have transcript)
         performanceTracker.startTimer("api-call");
         let apiResponse: any;
-        let apiCallLatency: number;
+        let apiCallLatency: number | undefined;
+
+        const currentMessages = messagesRef.current;
+        const conversationHistory = currentMessages.slice(-10).map((msg) => ({
+          role: msg.type === "user" ? "user" as const : "assistant" as const,
+          content: msg.content,
+        }));
 
         if (isOnline) {
+          // Try streaming SSE first
           try {
-            const response = await fetch("/api/chat", {
-              method: "POST",
-              headers: {
-                "Content-Type": "application/json",
-              },
-              body: JSON.stringify({
-                message: transcript,
-                conversationHistory: messages.slice(-10).map((msg) => ({
-                  role: msg.type === "user" ? "user" : "assistant",
-                  content: msg.content,
-                })),
-              }),
+            let streamedText = "";
+            addMessage("assistant", "");
+            const streamPromise = new Promise<void>((resolve, reject) => {
+              const controller = new AbortController();
+              const timeoutId = setTimeout(() => controller.abort(), 30000);
+
+              sendStreamingMessage(
+                transcript,
+                conversationHistory,
+                {
+                  onToken: (text) => {
+                    streamedText += text;
+                    updateLastAssistantMessage(streamedText);
+                  },
+                  onDone: (fullText) => {
+                    clearTimeout(timeoutId);
+                    streamedText = fullText;
+                    resolve();
+                  },
+                  onError: (err) => {
+                    clearTimeout(timeoutId);
+                    reject(err);
+                  },
+                },
+                controller.signal,
+              );
             });
 
-            if (!response.ok) {
-              // Parse the error response for a user-friendly message
-              const errBody = await response.json().catch(() => ({}));
-              const errMsg =
-                errBody.message || `API request failed: ${response.statusText}`;
+            await streamPromise;
+            apiResponse = { message: streamedText };
+            apiCallLatency = performanceTracker.endTimer("api-call");
+          } catch (streamErr) {
+            // Streaming failed — remove the empty placeholder and fall back to non-streaming
+            setMessages((prev) => prev.slice(0, -1));
 
-              // Only queue for network/server errors — NOT for rate limits or
-              // client errors, which would just fail again immediately.
-              if (response.status >= 500) {
-                queueChatRequest(
-                  transcript,
-                  messages.slice(-10).map((msg) => ({
-                    role: msg.type === "user" ? "user" : "assistant",
-                    content: msg.content,
-                  })),
-                );
+            // Fall back to non-streaming /api/chat
+            try {
+              const controller = new AbortController();
+              const timeoutId = setTimeout(() => controller.abort(), 30000);
+              const response = await fetch("/api/chat", {
+                signal: controller.signal,
+                method: "POST",
+                headers: {
+                  "Content-Type": "application/json",
+                },
+                body: JSON.stringify({
+                  message: transcript,
+                  conversationHistory,
+                }),
+              });
+              clearTimeout(timeoutId);
+
+              if (!response.ok) {
+                const errBody = await response.json().catch(() => ({}));
+                const errMsg =
+                  errBody.message || `API request failed: ${response.statusText}`;
+
+                if (response.status >= 500) {
+                  if (localLLM.isAvailable) {
+                    try {
+                      const llmResult = await localLLM.generateResponse(transcript, conversationHistory);
+                      apiResponse = { message: llmResult };
+                      apiCallLatency = performanceTracker.endTimer("api-call");
+                    } catch (llmErr) {
+                      console.warn("Local LLM fallback failed:", llmErr);
+                    }
+                  }
+                  if (!apiResponse) {
+                    queueChatRequest(transcript, conversationHistory);
+                    apiCallLatency = performanceTracker.endTimer("api-call");
+                    throw new Error(
+                      "AI service temporarily unavailable. Request queued for retry.",
+                    );
+                  }
+                } else {
+                  apiCallLatency = performanceTracker.endTimer("api-call");
+                  throw new Error(errMsg);
+                }
+              } else {
+                apiResponse = await response.json();
                 apiCallLatency = performanceTracker.endTimer("api-call");
-                throw new Error(
-                  "AI service temporarily unavailable. Request queued for retry.",
-                );
               }
-
+            } catch (fallbackErr) {
+              if (fallbackErr instanceof Error && fallbackErr.message) {
+                if (fallbackErr.name === "AbortError") {
+                  apiCallLatency = performanceTracker.endTimer("api-call");
+                  throw new Error("Request timed out. Please try again.");
+                }
+                if (
+                  apiCallLatency === undefined &&
+                  (fallbackErr instanceof TypeError || fallbackErr.name === "TypeError")
+                ) {
+                  if (localLLM.isAvailable) {
+                    try {
+                      apiResponse = await localLLM.generateResponse(transcript, conversationHistory);
+                      apiCallLatency = performanceTracker.endTimer("api-call");
+                    } catch (llmErr) {
+                      console.warn("Local LLM failed, queuing request:", llmErr);
+                    }
+                  }
+                  if (!apiResponse) {
+                    queueChatRequest(transcript, conversationHistory);
+                    apiCallLatency = performanceTracker.endTimer("api-call");
+                    throw new Error(
+                      "Unable to reach AI service. Request queued for when connection is restored.",
+                    );
+                  }
+                  apiCallLatency = performanceTracker.endTimer("api-call");
+                }
+                if (!apiResponse) throw fallbackErr;
+              }
               apiCallLatency = performanceTracker.endTimer("api-call");
-              throw new Error(errMsg);
+              if (!apiResponse) throw fallbackErr;
             }
-
-            apiResponse = await response.json();
-            apiCallLatency = performanceTracker.endTimer("api-call");
-          } catch (error) {
-            // Re-throw errors we already handled above
-            if (error instanceof Error && error.message) {
-              // If it's a fetch() network failure (not an HTTP error we already
-              // handled), queue for offline replay.
-              if (
-                !apiCallLatency! &&
-                (error.message.includes("fetch") ||
-                  error.message.includes("network") ||
-                  error.message.includes("Failed to fetch"))
-              ) {
-                queueChatRequest(
-                  transcript,
-                  messages.slice(-10).map((msg) => ({
-                    role: msg.type === "user" ? "user" : "assistant",
-                    content: msg.content,
-                  })),
-                );
-                apiCallLatency = performanceTracker.endTimer("api-call");
-                throw new Error(
-                  "Unable to reach AI service. Request queued for when connection is restored.",
-                );
-              }
-              throw error;
-            }
-            apiCallLatency = performanceTracker.endTimer("api-call");
-            throw error;
           }
         } else {
-          // Offline mode - queue the request using the new offline queue
-          queueChatRequest(
-            transcript,
-            messages.slice(-10).map((msg) => ({
-              role: msg.type === "user" ? "user" : "assistant",
-              content: msg.content,
-            })),
-          );
+          // Offline — try local LLM first
+          if (localLLM.isAvailable) {
+            try {
+              apiResponse = await localLLM.generateResponse(transcript, conversationHistory);
+              apiCallLatency = performanceTracker.endTimer("api-call");
+            } catch (llmErr) {
+              console.warn("Local LLM failed, queuing request:", llmErr);
+              queueChatRequest(transcript, conversationHistory);
+              apiCallLatency = performanceTracker.endTimer("api-call");
+              throw new Error(
+                "Currently offline. Request queued for when connection is restored.",
+              );
+            }
+          } else {
+            queueChatRequest(transcript, conversationHistory);
 
-          apiCallLatency = performanceTracker.endTimer("api-call");
-          throw new Error(
-            "Currently offline. Request queued for when connection is restored.",
-          );
+            apiCallLatency = performanceTracker.endTimer("api-call");
+            throw new Error(
+              "Currently offline. Request queued for when connection is restored.",
+            );
+          }
         }
 
         const responseText = apiResponse.message;
@@ -265,14 +361,10 @@ export default function Home() {
           });
           const ttsLatency = performanceTracker.endTimer("tts-processing");
 
-          // Audio is played directly by the TTS engine (Web Speech API)
-          // No need to call playAudio() separately
-
-          // Calculate and store metrics
           const totalLatency = performanceTracker.endTimer("total-pipeline");
           const newMetrics: IPerformanceMetrics = {
-            sttLatency: 0, // STT not used in real-time recognition
-            apiCallLatency: apiCallLatency,
+            sttLatency: 0,
+            apiCallLatency: apiCallLatency ?? 0,
             ttsLatency,
             totalLatency,
             timestamp: Date.now(),
@@ -280,10 +372,9 @@ export default function Home() {
 
           setMetrics(newMetrics);
 
-          // Update running average
           setAverageMetrics((prev) => {
             if (!prev) return newMetrics;
-            const alpha = 0.3; // Smoothing factor
+            const alpha = 0.3;
             return {
               sttLatency: 0,
               apiCallLatency:
@@ -305,7 +396,6 @@ export default function Home() {
         console.error("handleTranscript Error:", error);
         setError(error instanceof Error ? error.message : String(error));
 
-        // Add error message to conversation
         addMessage(
           "assistant",
           "I'm sorry, I encountered an error processing your request. Please try again.",
@@ -316,42 +406,9 @@ export default function Home() {
         setCurrentTranscript("");
       }
     },
-    [addMessage, messages, isOnline],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [addMessage, isOnline, preferences.voiceVolume, localLLM.isAvailable],
   );
-
-  // Process offline queue when coming back online
-  useEffect(() => {
-    const handleProcessQueue = async () => {
-      if (isOnline) {
-        await processQueue(async (operation) => {
-          if (operation.type === "chat") {
-            try {
-              const response = await fetch("/api/chat", {
-                method: "POST",
-                headers: {
-                  "Content-Type": "application/json",
-                },
-                body: JSON.stringify(operation.data),
-              });
-
-              if (response.ok) {
-                const result = await response.json();
-                addMessage("assistant", `[Delayed Response] ${result.message}`);
-                return true;
-              }
-            } catch (error) {
-              console.error("Failed to process queued operation:", error);
-            }
-          }
-          return false;
-        });
-      }
-    };
-
-    window.addEventListener("processOfflineQueue", handleProcessQueue);
-    return () =>
-      window.removeEventListener("processOfflineQueue", handleProcessQueue);
-  }, [isOnline, processQueue, addMessage]);
 
   // Handle offline queue events from the new queue system
   useEffect(() => {
@@ -381,7 +438,6 @@ export default function Home() {
       "offline-queue-processed",
       handleQueueProcessed as EventListener,
     );
-    window.addEventListener("online", handleOnline);
 
     return () => {
       window.removeEventListener(
@@ -392,7 +448,6 @@ export default function Home() {
         "offline-queue-processed",
         handleQueueProcessed as EventListener,
       );
-      window.removeEventListener("online", handleOnline);
     };
   }, [addMessage]);
 
@@ -442,17 +497,28 @@ export default function Home() {
     },
     "Ctrl+k": () => textareaRef.current?.focus(),
     "m": () => {
-      try {
-        const stored = localStorage.getItem("voice-assistant-preferences");
-        if (stored) {
-          const prefs = JSON.parse(stored);
-          prefs.voiceVolume = prefs.voiceVolume > 0 ? 0 : 0.8;
-          localStorage.setItem("voice-assistant-preferences", JSON.stringify(prefs));
-          window.location.reload();
-        }
-      } catch {}
+      updatePreference("voiceVolume", preferences.voiceVolume > 0 ? 0 : 0.8);
     },
   });
+
+  // Memoized onPlayAudio and onDelete for EnhancedMessage's React.memo
+  const handlePlayAudio = useCallback(async (text: string) => {
+    try {
+      setIsSpeaking(true);
+      await ttsEngine.initialize();
+      await ttsEngine.synthesize(text, {
+        volume: preferences.voiceVolume,
+      });
+    } catch (error) {
+      console.error("Audio playback failed:", error);
+    } finally {
+      setIsSpeaking(false);
+    }
+  }, [preferences.voiceVolume]);
+
+  const handleDeleteMessage = useCallback((id: string) => {
+    setMessages((prev) => prev.filter((m) => m.id !== id));
+  }, []);
 
   return (
     <>
@@ -468,7 +534,7 @@ export default function Home() {
       <HydrationSafe>
         <AccessibilityEnhancement>
           <div className="min-h-screen relative overflow-x-hidden">
-            {/* Ultra Cyberpunk Floating Particles Background */}
+            {/* Cyberpunk Floating Particles Background */}
             <div className="fixed inset-0 pointer-events-none z-0">
               {/* Primary Neon Blue Particles */}
               <div className="particle-blue particle-size-lg particle-pos-1 particle-delay-1 particle-duration-normal" />
@@ -477,15 +543,6 @@ export default function Home() {
               <div className="particle-blue particle-size-xl particle-pos-13 particle-delay-2 particle-duration-slower" />
               <div className="particle-blue particle-size-md particle-pos-17 particle-delay-4 particle-duration-normal" />
               <div className="particle-blue particle-size-sm particle-pos-21 particle-delay-6 particle-duration-slow" />
-              <div className="particle-blue particle-size-lg particle-pos-3 particle-delay-7 particle-duration-fast" />
-              <div className="particle-blue particle-size-md particle-pos-7 particle-delay-1 particle-duration-slower" />
-              <div className="particle-blue particle-size-xl particle-pos-11 particle-delay-8 particle-duration-normal" />
-              <div className="particle-blue particle-size-sm particle-pos-15 particle-delay-3 particle-duration-slow" />
-              <div className="particle-blue particle-size-lg particle-pos-19 particle-delay-5 particle-duration-fast" />
-              <div className="particle-blue particle-size-md particle-pos-23 particle-delay-2 particle-duration-slower" />
-              <div className="particle-blue particle-size-sm particle-pos-2 particle-delay-7 particle-duration-normal" />
-              <div className="particle-blue particle-size-xl particle-pos-6 particle-delay-4 particle-duration-slow" />
-              <div className="particle-blue particle-size-md particle-pos-10 particle-delay-6 particle-duration-fast" />
 
               {/* Purple Floating Orbs */}
               <div className="particle-purple particle-size-sm particle-pos-4 particle-delay-2 particle-duration-normal" />
@@ -493,21 +550,12 @@ export default function Home() {
               <div className="particle-purple particle-size-md particle-pos-12 particle-delay-6 particle-duration-fast" />
               <div className="particle-purple particle-size-sm particle-pos-16 particle-delay-1 particle-duration-slower" />
               <div className="particle-purple particle-size-xs particle-pos-20 particle-delay-8 particle-duration-normal" />
-              <div className="particle-purple particle-size-md particle-pos-1 particle-delay-3 particle-duration-slow" />
-              <div className="particle-purple particle-size-sm particle-pos-5 particle-delay-5 particle-duration-fast" />
-              <div className="particle-purple particle-size-xs particle-pos-9 particle-delay-7 particle-duration-slower" />
-              <div className="particle-purple particle-size-md particle-pos-13 particle-delay-2 particle-duration-normal" />
-              <div className="particle-purple particle-size-sm particle-pos-17 particle-delay-4 particle-duration-slow" />
 
               {/* Green Energy Particles */}
               <div className="particle-green particle-size-md particle-pos-14 particle-delay-3 particle-duration-normal" />
               <div className="particle-green particle-size-sm particle-pos-18 particle-delay-5 particle-duration-slow" />
               <div className="particle-green particle-size-lg particle-pos-22 particle-delay-7 particle-duration-fast" />
               <div className="particle-green particle-size-md particle-pos-2 particle-delay-1 particle-duration-slower" />
-              <div className="particle-green particle-size-sm particle-pos-6 particle-delay-8 particle-duration-normal" />
-              <div className="particle-green particle-size-lg particle-pos-10 particle-delay-4 particle-duration-slow" />
-              <div className="particle-green particle-size-md particle-pos-3 particle-delay-6 particle-duration-fast" />
-              <div className="particle-green particle-size-sm particle-pos-7 particle-delay-2 particle-duration-slower" />
 
               {/* Holographic Grid Overlay */}
               <div className="holographic-grid" />
@@ -537,6 +585,7 @@ export default function Home() {
             <EnhancedHeader className="sticky top-0 z-40" />
 
             <main className="container-responsive py-4 sm:py-6 lg:py-8 relative z-10">
+              <ErrorBoundary>
               {/* Hero Section — only in welcome mode */}
               {messages.length === 0 && (
                 <div className="text-center mb-8 sm:mb-12 relative">
@@ -728,7 +777,7 @@ export default function Home() {
                       onSubmit={(e) => {
                         e.preventDefault();
                         const val = textInput.trim();
-                        if (val) {
+                        if (val && !isProcessing) {
                           setTextInput("");
                           handleTranscript(val);
                         }
@@ -974,27 +1023,8 @@ export default function Home() {
                             <EnhancedMessage
                               key={message.id}
                               message={message}
-                              onPlayAudio={async (text: string) => {
-                                try {
-                                  setIsSpeaking(true);
-                                  await ttsEngine.initialize();
-                                  await ttsEngine.synthesize(text, {
-                                    volume: preferences.voiceVolume,
-                                  });
-                                } catch (error) {
-                                  console.error(
-                                    "Audio playback failed:",
-                                    error,
-                                  );
-                                } finally {
-                                  setIsSpeaking(false);
-                                }
-                              }}
-                              onDelete={(id: string) => {
-                                setMessages((prev) =>
-                                  prev.filter((m) => m.id !== id),
-                                );
-                              }}
+                              onPlayAudio={handlePlayAudio}
+                              onDelete={handleDeleteMessage}
                               isPlaying={isSpeaking}
                               className={`animate-fade-in msg-delay-${index % 16}`}
                             />
@@ -1055,7 +1085,7 @@ export default function Home() {
 
                     {/* Performance Metrics Panel — collapsible sidebar */}
                     {showMetrics && metrics && (
-                      <div className="hidden sm:block w-72 flex-shrink-0 rounded-2xl border border-dark-600/30 bg-dark-900/60 backdrop-blur-sm shadow-xl overflow-y-auto animate-slide-up">
+                      <div className="hidden sm:block w-72 flex-shrink-0 rounded-2xl border border-dark-600/30 bg-dark-900/60 backdrop-blur-sm shadow-xl overflow-y-auto animate-slide-up sm-fixed sm:top-1/4 sm:right-4 sm:z-50">
                         <div className="p-4">
                           <div className="flex items-center justify-between mb-3">
                             <div className="flex items-center space-x-2">
@@ -1076,6 +1106,34 @@ export default function Home() {
                             metrics={metrics}
                             averageMetrics={averageMetrics}
                           />
+                        </div>
+                      </div>
+                    )}
+                    {/* Mobile metrics overlay */}
+                    {showMetrics && metrics && (
+                      <div className="sm:hidden fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm">
+                        <div className="w-80 rounded-2xl border border-dark-600/30 bg-dark-900/90 backdrop-blur-sm shadow-xl overflow-y-auto max-h-[80vh]">
+                          <div className="p-4">
+                            <div className="flex items-center justify-between mb-3">
+                              <div className="flex items-center space-x-2">
+                                <Activity className="w-4 h-4 text-neon-green" />
+                                <h3 className="text-sm font-semibold text-white">
+                                  Performance
+                                </h3>
+                              </div>
+                              <button
+                                onClick={() => setShowMetrics(false)}
+                                className="p-1 rounded-lg hover:bg-dark-600/50 text-gray-400 hover:text-white transition-colors"
+                                title="Close metrics"
+                              >
+                                <ChevronRight className="w-4 h-4" />
+                              </button>
+                            </div>
+                            <PerformanceMetricsComponent
+                              metrics={metrics}
+                              averageMetrics={averageMetrics}
+                            />
+                          </div>
                         </div>
                       </div>
                     )}
@@ -1185,6 +1243,7 @@ export default function Home() {
                   </div>
                 </div>
               )}
+              </ErrorBoundary>
             </main>
 
             {/* Settings Panel Modal */}
@@ -1192,7 +1251,7 @@ export default function Home() {
               <SettingsPanel
                 isOpen={showSettings}
                 onClose={() => setShowSettings(false)}
-                sttDownloadProgress={sttDownloadProgress}
+                sttModelStatus={sttModelStatus}
                 workerStatus={workerStatus}
               />
             </ClientOnly>

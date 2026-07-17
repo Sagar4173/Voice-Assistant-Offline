@@ -13,6 +13,7 @@ export default function AccessibilityEnhancement({
   const [announceMessage, setAnnounceMessage] = useState("");
   const [showHelpDialog, setShowHelpDialog] = useState(false);
   const announcementRef = useRef<HTMLDivElement>(null);
+  const announceTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Live announcements for screen readers
   const announce = React.useCallback(
@@ -21,7 +22,8 @@ export default function AccessibilityEnhancement({
         setAnnounceMessage(message);
 
         // Clear after announcement
-        setTimeout(() => setAnnounceMessage(""), 1000);
+        if (announceTimeoutRef.current) clearTimeout(announceTimeoutRef.current);
+        announceTimeoutRef.current = setTimeout(() => setAnnounceMessage(""), 1000);
       }
     },
     [preferences.screenReaderSupport],
@@ -122,6 +124,13 @@ export default function AccessibilityEnhancement({
     }
   }, [preferences.reducedMotion]);
 
+  // Cleanup timeouts on unmount
+  useEffect(() => {
+    return () => {
+      if (announceTimeoutRef.current) clearTimeout(announceTimeoutRef.current);
+    };
+  }, []);
+
   return (
     <>
       {/* Screen reader announcements */}
@@ -208,65 +217,3 @@ export default function AccessibilityEnhancement({
     </>
   );
 }
-
-// CSS for accessibility enhancements
-export const AccessibilityStyles = `
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0, 0, 0, 0);
-    white-space: nowrap;
-    border: 0;
-  }
-
-  .sr-only:focus {
-    position: static;
-    width: auto;
-    height: auto;
-    padding: inherit;
-    margin: inherit;
-    overflow: visible;
-    clip: auto;
-    white-space: normal;
-  }
-
-  .high-contrast {
-    filter: contrast(150%) brightness(110%);
-  }
-
-  .high-contrast button {
-    border: 2px solid currentColor !important;
-  }
-
-  .reduce-motion * {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
-
-  /* Focus indicators */
-  button:focus-visible,
-  [role="button"]:focus-visible {
-    outline: 3px solid #3b82f6;
-    outline-offset: 2px;
-  }
-
-  /* High contrast mode */
-  @media (prefers-contrast: high) {
-    .high-contrast-auto {
-      filter: contrast(150%) brightness(110%);
-    }
-  }
-
-  /* Reduced motion */
-  @media (prefers-reduced-motion: reduce) {
-    .motion-safe {
-      animation: none !important;
-      transition: none !important;
-    }
-  }
-`;

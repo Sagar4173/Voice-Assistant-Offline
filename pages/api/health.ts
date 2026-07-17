@@ -6,7 +6,6 @@ export default async function handler(
 ) {
   const apiKey = process.env.GEMINI_API_KEY;
   const hasKey = !!apiKey;
-  const keyPrefix = apiKey ? apiKey.substring(0, 10) + "..." : "none";
 
   // Quick Gemini API key validation — sends a tiny request to check auth
   let geminiStatus = "not_tested";
@@ -14,10 +13,14 @@ export default async function handler(
 
   if (hasKey && req.query.test === "gemini") {
     try {
-      const testUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${apiKey}`;
-      const testResponse = await fetch(testUrl, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
+      const testResponse = await fetch(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey,
+          },
         body: JSON.stringify({
           contents: [{ role: "user", parts: [{ text: "Hi" }] }],
           generationConfig: { maxOutputTokens: 5 },
@@ -34,7 +37,7 @@ export default async function handler(
       }
     } catch (error: any) {
       geminiStatus = "network_error";
-      geminiError = error.message;
+      geminiError = "Health check failed";
     }
   }
 
@@ -44,7 +47,6 @@ export default async function handler(
     version: "1.0.0",
     gemini: {
       hasKey,
-      keyPrefix,
       status: geminiStatus,
       error: geminiError,
     },

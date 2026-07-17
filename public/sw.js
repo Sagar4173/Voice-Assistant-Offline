@@ -10,7 +10,6 @@ const STATIC_FILES = [
   "/",
   "/manifest.json",
   "/workers/stt-worker.js",
-  "/workers/tts-worker.js",
   "/workers/llm-worker.js",
   "/icons/icon-192x192.svg",
   "/icons/icon-512x512.svg",
@@ -31,7 +30,7 @@ const NO_CACHE_PATHS = [
 // The real Whisper model is downloaded by Transformers.js from HuggingFace.
 const CRITICAL_FILES = [
   "/workers/stt-worker.js",
-  "/workers/tts-worker.js",
+  "/workers/llm-worker.js",
   "/vendor/transformers.min.js",
 ];
 
@@ -91,8 +90,15 @@ self.addEventListener("install", (event) => {
     })(),
   );
 
-  // Force activation of new service worker
-  self.skipWaiting();
+  // Don't auto-skip waiting — let the user decide when to update
+  // self.skipWaiting() is called via SKIP_WAITING message from the page
+});
+
+// Listen for SKIP_WAITING message from the page
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "SKIP_WAITING") {
+    self.skipWaiting();
+  }
 });
 
 // Activate event - clean up old caches
@@ -133,8 +139,9 @@ self.addEventListener("fetch", (event) => {
   const { request } = event;
   const url = new URL(request.url);
 
-  // Skip non-GET requests
+  // Skip non-GET requests — pass them through to the network
   if (request.method !== "GET") {
+    event.respondWith(fetch(request));
     return;
   }
 
@@ -258,7 +265,14 @@ function isStaticAsset(url) {
     url.pathname.endsWith(".jpg") ||
     url.pathname.endsWith(".jpeg") ||
     url.pathname.endsWith(".svg") ||
-    url.pathname.endsWith(".ico")
+    url.pathname.endsWith(".ico") ||
+    url.pathname.endsWith(".woff2") ||
+    url.pathname.endsWith(".woff") ||
+    url.pathname.endsWith(".ttf") ||
+    url.pathname.endsWith(".eot") ||
+    url.pathname.endsWith(".mp3") ||
+    url.pathname.endsWith(".wav") ||
+    url.pathname.endsWith(".ogg")
   );
 }
 
@@ -271,76 +285,10 @@ function isWasmOrModel(url) {
   );
 }
 
-// Background sync for offline requests (future enhancement)
-self.addEventListener("sync", (event) => {
-  if (event.tag === "chat-sync") {
-    event.waitUntil(syncChatRequests());
-  }
-});
-
-async function syncChatRequests() {
-  try {
-    // Read queued requests from localStorage (via Cache API since SW can't access localStorage)
-    const cache = await caches.open("offline-queue-v1");
-    const queueResponse = await cache.match("queued-requests");
-
-    if (!queueResponse) {
-      console.log("Background sync: No queued requests found");
-      return;
-    }
-
-    const queuedRequests = await queueResponse.json();
-    const processedIds = [];
-
-    for (const request of queuedRequests) {
-      if (request.type !== "chat") continue;
-
-      try {
-        const response = await fetch("/api/chat", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(request.data),
-        });
-
-        if (response.ok) {
-          processedIds.push(request.id);
-          const result = await response.json();
-
-          // Notify the client about the processed response
-          const clients = await self.clients.matchAll();
-          clients.forEach((client) => {
-            client.postMessage({
-              type: "QUEUED_RESPONSE",
-              payload: { id: request.id, response: result },
-            });
-          });
-        }
-      } catch (err) {
-        console.warn(
-          "Background sync: Failed to process request:",
-          request.id,
-          err,
-        );
-      }
-    }
-
-    // Update queue: remove processed requests
-    if (processedIds.length > 0) {
-      const remaining = queuedRequests.filter(
-        (r) => !processedIds.includes(r.id),
-      );
-      await cache.put(
-        "queued-requests",
-        new Response(JSON.stringify(remaining)),
-      );
-      console.log(
-        `Background sync: Processed ${processedIds.length} request(s)`,
-      );
-    }
-  } catch (error) {
-    console.error("Background sync failed:", error);
-  }
-}
+// Background sync for offline requests — processing is handled client-side
+// via the "online" event listener in _app.tsx, which calls processOfflineQueue().
+// The client-side approach is more reliable because the offline queue uses localStorage
+// (not available in ServiceWorker scope) for persistence.
 
 // Push notification handler (future enhancement)
 self.addEventListener("push", (event) => {

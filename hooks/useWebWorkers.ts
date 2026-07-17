@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, useCallback } from "react";
+import { useState, useEffect, useRef, useCallback, useMemo } from "react";
 import { WorkerStatus } from "@/types";
 import {
   createWorkerWithFallback,
@@ -25,11 +25,24 @@ export function useWebWorkers({
   const [capabilities, setCapabilities] = useState(getWorkerCapabilities());
   const [error, setError] = useState<string | null>(null);
   const [sttDownloadProgress, setSttDownloadProgress] = useState<number>(0);
+  const [sttError, setSttError] = useState<string | undefined>();
+
+  const sttModelStatus = useMemo(() => ({
+    status: status.stt === "idle" ? "idle" as const
+      : status.stt === "initializing" ? "loading" as const
+      : status.stt === "fallback" ? "loading" as const
+      : status.stt === "ready" ? "ready" as const
+      : "error" as const,
+    progress: sttDownloadProgress,
+    error: sttError,
+  }), [status.stt, sttDownloadProgress, sttError]);
 
   const sttWorkerRef = useRef<Worker | null>(null);
   const initializationPromiseRef = useRef<Promise<void> | null>(null);
   const statusRef = useRef(status);
-  const initializedRef = useRef(false); // Track if we've already initialized
+  const initializedRef = useRef(false);
+  const processAudioCallbacksRef = useRef<Map<string, { resolve: (v: string) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>>(new Map());
+  const processAudioSharedListenerRef = useRef<((event: MessageEvent) => void) | null>(null);
 
   // Update status ref when status changes
   useEffect(() => {
@@ -142,6 +155,9 @@ export function useWebWorkers({
         if (event.data.payload.status === "ready") {
           setSttDownloadProgress(1);
         }
+        if (event.data.payload.status === "error") {
+          setSttError(event.data.payload.error);
+        }
       }
     };
 
@@ -161,26 +177,33 @@ export function useWebWorkers({
     async (audioData: Float32Array, sampleRate: number = 16000): Promise<string> => {
       if (!sttWorkerRef.current) throw new Error("STT worker is not available");
 
-      return new Promise((resolve, reject) => {
-        const worker = sttWorkerRef.current!;
-        const messageId = Math.random().toString(36).substring(2);
+      const worker = sttWorkerRef.current;
+      const messageId = Math.random().toString(36).substring(2);
 
-        const handleMessage = (event: MessageEvent) => {
+      if (!processAudioSharedListenerRef.current) {
+        const sharedHandler = (event: MessageEvent) => {
           const { type, payload, id } = event.data;
-          if (id === messageId) {
-            worker.removeEventListener("message", handleMessage);
-            if (type === "RESULT") resolve(payload.text || "");
-            else if (type === "ERROR") reject(new Error(payload.error || "STT processing failed"));
-          }
+          const pending = processAudioCallbacksRef.current.get(id);
+          if (!pending) return;
+          clearTimeout(pending.timer);
+          processAudioCallbacksRef.current.delete(id);
+          if (type === "RESULT") pending.resolve(payload.text || "");
+          else if (type === "ERROR") pending.reject(new Error(payload.error || "STT processing failed"));
         };
+        processAudioSharedListenerRef.current = sharedHandler;
+        worker.addEventListener("message", sharedHandler);
+      }
 
-        worker.addEventListener("message", handleMessage);
-        worker.postMessage({ type: "PROCESS_AUDIO", payload: { audioData, type: "final", config: { sampleRate } }, id: messageId });
-
-        setTimeout(() => {
-          worker.removeEventListener("message", handleMessage);
+      return new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          processAudioCallbacksRef.current.delete(messageId);
           reject(new Error("STT processing timeout"));
         }, 30000);
+
+        processAudioCallbacksRef.current.set(messageId, { resolve, reject, timer });
+        worker.postMessage(
+          { type: "PROCESS_AUDIO", payload: { audioData, type: "final", config: { sampleRate } }, id: messageId },
+        );
       });
     },
     [],
@@ -188,9 +211,18 @@ export function useWebWorkers({
 
   // Restart workers if they fail
   const restartWorkers = useCallback(async () => {
+    // Capture reference before cleanup
+    const oldWorker = sttWorkerRef.current;
+
+    // Remove shared listener from old worker before terminating it
+    if (processAudioSharedListenerRef.current && oldWorker) {
+      oldWorker.removeEventListener("message", processAudioSharedListenerRef.current);
+    }
+    processAudioSharedListenerRef.current = null;
+
     // Terminate existing workers
-    if (sttWorkerRef.current) {
-      terminateWorker(sttWorkerRef.current);
+    if (oldWorker) {
+      terminateWorker(oldWorker);
       sttWorkerRef.current = null;
     }
 
@@ -219,9 +251,14 @@ export function useWebWorkers({
     };
   }, [status, capabilities, error]);
 
-  // Cleanup workers on unmount
+  // Cleanup workers and pending requests on unmount
   useEffect(() => {
+    const pendingCallbacks = processAudioCallbacksRef.current;
     return () => {
+      for (const { timer } of pendingCallbacks.values()) {
+        clearTimeout(timer);
+      }
+      pendingCallbacks.clear();
       if (sttWorkerRef.current) {
         terminateWorker(sttWorkerRef.current);
       }
@@ -234,6 +271,7 @@ export function useWebWorkers({
     capabilities,
     error,
     sttDownloadProgress,
+    sttModelStatus,
     areWorkersReady,
 
     // Actions

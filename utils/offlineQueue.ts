@@ -21,6 +21,7 @@ export class OfflineQueue {
   private queue: QueuedRequest[] = [];
   private processing = false;
   private options: Required<OfflineQueueOptions>;
+  private retryTimeoutId: ReturnType<typeof setTimeout> | null = null;
 
   constructor(options: OfflineQueueOptions = {}) {
     this.options = {
@@ -189,8 +190,9 @@ export class OfflineQueue {
           return await this.processChatRequest(request);
         case "tts":
           return await this.processTTSRequest(request);
-        case "stt":
-          return await this.processSTTRequest(request);
+        // STT is not supported in offline queue — browser speech recognition
+        // requires an active user gesture and network, so it always fails.
+        // We skip it here to avoid wasting retries.
         default:
           console.warn(`Unknown request type: ${request.type}`);
           return false;
@@ -210,6 +212,7 @@ export class OfflineQueue {
           "Content-Type": "application/json",
         },
         body: JSON.stringify(request.data),
+        signal: AbortSignal.timeout(30000),
       });
 
       if (response.ok) {
@@ -236,9 +239,9 @@ export class OfflineQueue {
         console.warn(
           `Offline Queue: Rate limited (429) for request ${request.id}, will retry later`,
         );
-        this.processing = false;
-        // Schedule a retry after a longer delay
-        setTimeout(() => this.processQueue(), 30000);
+        // Don't set processing=false — let the main loop finish naturally.
+        // The outer processQueue will re-process remaining items.
+        this.retryTimeoutId = setTimeout(() => this.processQueue(), 30000);
         return false;
       }
 
@@ -332,18 +335,23 @@ export class OfflineQueue {
     console.log("Offline Queue: Device went offline");
   }
 
-  // Save queue to localStorage
+  // Save queue to localStorage (debounced)
+  private saveTimeoutId: ReturnType<typeof setTimeout> | null = null;
   private saveToStorage(): void {
-    if (typeof localStorage !== "undefined") {
-      try {
-        localStorage.setItem(
-          this.options.storageKey,
-          JSON.stringify(this.queue),
-        );
-      } catch (error) {
-        console.error("Failed to save offline queue to storage:", error);
+    if (this.saveTimeoutId) clearTimeout(this.saveTimeoutId);
+    this.saveTimeoutId = setTimeout(() => {
+      this.saveTimeoutId = null;
+      if (typeof localStorage !== "undefined") {
+        try {
+          localStorage.setItem(
+            this.options.storageKey,
+            JSON.stringify(this.queue),
+          );
+        } catch (error) {
+          console.error("Failed to save offline queue to storage:", error);
+        }
       }
-    }
+    }, 2000);
   }
 
   // Load queue from localStorage
@@ -362,6 +370,20 @@ export class OfflineQueue {
         this.queue = [];
       }
     }
+  }
+
+  // Dispose — cancel pending retry, save timeout, and clear queue
+  dispose(): void {
+    if (this.retryTimeoutId) {
+      clearTimeout(this.retryTimeoutId);
+      this.retryTimeoutId = null;
+    }
+    if (this.saveTimeoutId) {
+      clearTimeout(this.saveTimeoutId);
+      this.saveTimeoutId = null;
+    }
+    this.queue = [];
+    this.processing = false;
   }
 }
 

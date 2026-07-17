@@ -59,10 +59,18 @@ export default function SmartVoiceInput({
   const { preferences } = useUserPreferences();
   const { isOnline } = useOfflineStatus();
   const recognitionRef = useRef<any>(null);
-  const fallbackTimeoutRef = useRef<NodeJS.Timeout | null>(null);
+  const onTranscriptionRef = useRef(onTranscription);
+  const fallbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const minDurationTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recordingStartTimeRef = useRef<number>(0);
   const realtimeFailedRef = useRef(false); // Remember if realtime already failed
   const MIN_RECORDING_DURATION_MS = 1500; // Minimum 1.5s of audio
+
+  // Use stable ref-based callbacks to avoid re-creating useVoiceRecording on every render
+  const callbacksRef = useRef({
+    onRecordingComplete: async (_audioData: Float32Array, _sampleRate: number) => {},
+    onError: (_error: Error) => {},
+  });
 
   // Voice recording hook for fallback
   const {
@@ -70,8 +78,10 @@ export default function SmartVoiceInput({
     startRecording: startFallbackRecording,
     stopRecording: stopFallbackRecording,
   } = useVoiceRecording({
-    onRecordingComplete: handleFallbackComplete,
-    onError: handleFallbackError,
+    onRecordingComplete: (audioData, sampleRate) =>
+      callbacksRef.current.onRecordingComplete(audioData, sampleRate),
+    onError: (error) => callbacksRef.current.onError(error),
+    vadThreshold: preferences.vadThreshold,
   });
 
   // Detect browser capabilities on mount
@@ -98,6 +108,11 @@ export default function SmartVoiceInput({
 
     checkCapabilities();
   }, [isOnline]);
+
+  // Keep onTranscriptionRef in sync for stale-closure-safe recognition handlers
+  useEffect(() => {
+    onTranscriptionRef.current = onTranscription;
+  }, [onTranscription]);
 
   // Smart method selection
   const selectBestMethod = useCallback((): "realtime" | "recording" => {
@@ -171,7 +186,7 @@ export default function SmartVoiceInput({
       setCurrentTranscript(fullTranscript);
 
       if (finalTranscript) {
-        onTranscription?.(finalTranscript);
+        onTranscriptionRef.current?.(finalTranscript);
         setIsActive(false);
       }
     };
@@ -201,72 +216,109 @@ export default function SmartVoiceInput({
     return recognition;
   }, [
     preferences.preferredLanguage,
-    onTranscription,
     onError,
     handleFallbackToRecording,
     inputMethod,
     recordingState.isRecording,
   ]);
 
-  // Handle fallback recording completion
-  async function handleFallbackComplete(
-    audioData: Float32Array,
-    sampleRate: number,
-  ) {
-    console.log("handleFallbackComplete: received audio data", {
-      length: audioData.length,
-      sampleRate,
-      hasData: audioData.length > 0,
-      sttStatus,
-    });
-    setIsProcessingRecording(true);
-    setSttError(null);
-    try {
-      // Process audio data (integrate with existing STT worker)
-      let transcript = await processAudioWithSTT(audioData, sampleRate);
-      console.log(
-        "handleFallbackComplete: STT result:",
-        JSON.stringify(transcript),
-      );
+  // Keep callbacks ref in sync
+  useEffect(() => {
+    async function processAudioWithSTT(
+      audioData: Float32Array,
+      sampleRate: number = 16000,
+    ): Promise<string> {
+      console.log("processAudioWithSTT: starting", {
+        hasSttProcessAudio: !!sttProcessAudio,
+        sttStatus,
+        audioLength: audioData.length,
+        sampleRate,
+      });
 
-      // Filter out Whisper artifacts / noise tokens
-      // Match any [UPPERCASE_TAG] pattern Whisper uses for non-speech events
-      if (transcript) {
-        transcript = transcript
-          .replace(/\[[A-Z_]+\]/g, "")
-          .replace(/^[\s.,!?;:]+$/, "") // lone punctuation
-          .trim();
+      if (sttProcessAudio && sttStatus === "ready") {
+        try {
+          console.log("processAudioWithSTT: sending to Whisper worker...");
+          const text = await sttProcessAudio(audioData, sampleRate);
+          console.log(
+            "processAudioWithSTT: Whisper result:",
+            JSON.stringify(text),
+          );
+          if (text && text.trim()) {
+            return text;
+          }
+          console.warn("processAudioWithSTT: Whisper returned empty result");
+        } catch (error) {
+          console.warn("processAudioWithSTT: Whisper failed:", error);
+        }
       }
 
-      if (transcript && transcript.trim()) {
-        onTranscription?.(transcript);
-        setIsActive(false);
-        setInputMethod(null);
-        setIsProcessingRecording(false);
-      } else {
-        // No transcript — STT unavailable or returned empty
-        // Keep the component in an active state with a text input fallback
+      const errorMsg = !capabilities.isOnline
+        ? "Offline speech recognition requires the Whisper AI model. Connect to the internet and reload to download it."
+        : "Speech-to-text is unavailable right now. You can type your message below instead.";
+
+      console.warn(
+        "processAudioWithSTT: no STT available, showing text input fallback",
+      );
+      setSttError(errorMsg);
+      return "";
+    }
+
+    async function handleFallbackComplete(
+      audioData: Float32Array,
+      sampleRate: number,
+    ) {
+      console.log("handleFallbackComplete: received audio data", {
+        length: audioData.length,
+        sampleRate,
+        hasData: audioData.length > 0,
+        sttStatus,
+      });
+      setIsProcessingRecording(true);
+      setSttError(null);
+      try {
+        let transcript = await processAudioWithSTT(audioData, sampleRate);
         console.log(
-          "handleFallbackComplete: No transcript, showing text input fallback",
+          "handleFallbackComplete: STT result:",
+          JSON.stringify(transcript),
         );
+
+        if (transcript) {
+          transcript = transcript
+            .replace(/\[[A-Z_]+\]/g, "")
+            .replace(/^[\s.,!?;:]+$/, "")
+            .trim();
+        }
+
+        if (transcript && transcript.trim()) {
+          onTranscription?.(transcript);
+          setIsActive(false);
+          setInputMethod(null);
+          setIsProcessingRecording(false);
+        } else {
+          console.log(
+            "handleFallbackComplete: No transcript, showing text input fallback",
+          );
+          setIsProcessingRecording(false);
+          setShowTextInput(true);
+        }
+      } catch (error) {
+        console.error("handleFallbackComplete: error:", error);
+        setSttError((error as Error).message);
         setIsProcessingRecording(false);
         setShowTextInput(true);
       }
-    } catch (error) {
-      console.error("handleFallbackComplete: error:", error);
-      setSttError((error as Error).message);
-      setIsProcessingRecording(false);
-      setShowTextInput(true);
     }
-  }
 
-  function handleFallbackError(error: Error) {
-    console.error("handleFallbackError:", error);
-    setSttError(error.message);
-    setIsActive(false);
-    setInputMethod(null);
-    setIsProcessingRecording(false);
-  }
+    function handleFallbackError(error: Error) {
+      console.error("handleFallbackError:", error);
+      setSttError(error.message);
+      setIsActive(false);
+      setInputMethod(null);
+      setIsProcessingRecording(false);
+    }
+
+    callbacksRef.current = { onRecordingComplete: handleFallbackComplete, onError: handleFallbackError };
+  }, [sttStatus, sttProcessAudio, capabilities.isOnline, onTranscription]);
 
   // Submit typed text from fallback text input
   const handleTextSubmit = useCallback(() => {
@@ -289,50 +341,6 @@ export default function SmartVoiceInput({
     setIsActive(false);
     setInputMethod(null);
   }, []);
-
-  // Process recorded audio with STT — sends to Whisper worker (works offline if model loaded)
-  // NOTE: Do NOT call recognizeLive() here — user already recorded, starting a new mic
-  // session would be confusing UX and fails with the same network error anyway.
-  async function processAudioWithSTT(
-    audioData: Float32Array,
-    sampleRate: number = 16000,
-  ): Promise<string> {
-    console.log("processAudioWithSTT: starting", {
-      hasSttProcessAudio: !!sttProcessAudio,
-      sttStatus,
-      audioLength: audioData.length,
-      sampleRate,
-    });
-
-    // 1. Try the Whisper WASM worker if it's ready
-    if (sttProcessAudio && sttStatus === "ready") {
-      try {
-        console.log("processAudioWithSTT: sending to Whisper worker...");
-        const text = await sttProcessAudio(audioData, sampleRate);
-        console.log(
-          "processAudioWithSTT: Whisper result:",
-          JSON.stringify(text),
-        );
-        if (text && text.trim()) {
-          return text;
-        }
-        console.warn("processAudioWithSTT: Whisper returned empty result");
-      } catch (error) {
-        console.warn("processAudioWithSTT: Whisper failed:", error);
-      }
-    }
-
-    // 2. No STT engine available — set a user-visible error
-    const errorMsg = !capabilities.isOnline
-      ? "Offline speech recognition requires the Whisper AI model. Connect to the internet and reload to download it."
-      : "Speech-to-text is unavailable right now. You can type your message below instead.";
-
-    console.warn(
-      "processAudioWithSTT: no STT available, showing text input fallback",
-    );
-    setSttError(errorMsg);
-    return "";
-  }
 
   // Main activation handler
   const handleActivate = useCallback(async () => {
@@ -406,7 +414,11 @@ export default function SmartVoiceInput({
         console.log(
           `Recording too short (${elapsed}ms), waiting ${remaining}ms more...`,
         );
-        setTimeout(() => handleStopRef.current(), remaining);
+        if (minDurationTimeoutRef.current) clearTimeout(minDurationTimeoutRef.current);
+        minDurationTimeoutRef.current = setTimeout(() => {
+          minDurationTimeoutRef.current = null;
+          handleStopRef.current();
+        }, remaining);
         return;
       }
     }
@@ -443,6 +455,18 @@ export default function SmartVoiceInput({
     stopFallbackRecording,
   ]);
   useEffect(() => { handleStopRef.current = handleStop; }, [handleStop]);
+
+  // Cleanup timeouts and recognition on unmount
+  useEffect(() => {
+    return () => {
+      if (fallbackTimeoutRef.current) clearTimeout(fallbackTimeoutRef.current);
+      if (minDurationTimeoutRef.current) clearTimeout(minDurationTimeoutRef.current);
+      if (recognitionRef.current) {
+        try { recognitionRef.current.stop(); } catch {}
+        recognitionRef.current = null;
+      }
+    };
+  }, []);
 
   // Get status message
   const getStatusMessage = () => {
@@ -652,7 +676,7 @@ export default function SmartVoiceInput({
       )}
 
       {/* Status Display */}
-      <div className="text-center">
+      <div className="text-center" aria-live="polite" role="status">
         <div className={`text-sm font-medium ${getStatusColor()}`}>
           {getStatusMessage()}
         </div>

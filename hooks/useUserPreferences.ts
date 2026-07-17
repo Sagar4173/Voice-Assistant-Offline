@@ -1,5 +1,5 @@
 // Advanced User Preferences & Settings Manager
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 
 export interface UserPreferences {
   // Audio Settings
@@ -124,9 +124,11 @@ export function useUserPreferences() {
     }
   }, []);
 
-  // Apply system preferences detection
+  const systemPrefsAppliedRef = useRef(false);
+
+  // Apply system preferences detection (once)
   useEffect(() => {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || systemPrefsAppliedRef.current) return;
 
     // Detect reduced motion preference
     const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
@@ -150,12 +152,14 @@ export function useUserPreferences() {
     // Initial application
     handleMotionChange();
     handleContrastChange();
+    systemPrefsAppliedRef.current = true;
 
     return () => {
       motionQuery.removeEventListener("change", handleMotionChange);
       contrastQuery.removeEventListener("change", handleContrastChange);
     };
-  }, [preferences.reducedMotion, preferences.highContrast, updatePreference]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   return {
     preferences,
