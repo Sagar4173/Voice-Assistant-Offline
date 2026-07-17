@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useUserPreferences } from "@/hooks/useUserPreferences";
 import { audioFeedback } from "@/utils/audioFeedback";
+import { useLocalLLM } from "@/hooks/useLocalLLM";
 import { WorkerStatus } from "@/types";
 
 interface SettingsPanelProps {
@@ -28,12 +29,14 @@ interface SettingsPanelProps {
 export default function SettingsPanel({ isOpen, onClose, sttDownloadProgress = 0, workerStatus }: SettingsPanelProps) {
   const { preferences, updatePreference, resetPreferences } =
     useUserPreferences();
+  const llm = useLocalLLM();
   const [activeTab, setActiveTab] = useState("audio");
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
 
   const tabs = [
     { id: "audio", label: "Audio", icon: Volume2 },
     { id: "visual", label: "Visual", icon: Eye },
+    { id: "models", label: "Models", icon: RefreshCw },
     { id: "accessibility", label: "Accessibility", icon: Accessibility },
     { id: "behavior", label: "Behavior", icon: Zap },
     { id: "advanced", label: "Advanced", icon: Settings },
@@ -415,7 +418,66 @@ export default function SettingsPanel({ isOpen, onClose, sttDownloadProgress = 0
               </div>
             )}
 
-            {/* Add other tabs content here */}
+            {/* Models Settings */}
+            {activeTab === "models" && (
+              <div className="space-y-6">
+                <div>
+                  <h3 className="text-lg font-medium text-white mb-4">
+                    Model Management
+                  </h3>
+
+                  {/* STT Model (Whisper) */}
+                  <div className="p-4 rounded-xl bg-dark-800/50 border border-dark-600/50 mb-4">
+                    <div className="flex items-center justify-between mb-3">
+                      <h4 className="font-medium text-white">Speech-to-Text</h4>
+                      <span className="text-xs text-gray-500">Whisper tiny.en ~150MB</span>
+                    </div>
+                    <div className="flex items-center space-x-2 mb-2">
+                      <div className={`w-2 h-2 rounded-full ${
+                        workerStatus?.stt === "ready" ? "bg-neon-green" : workerStatus?.stt === "loading" || workerStatus?.stt === "initializing" ? "bg-neon-yellow animate-pulse" : "bg-red-500"
+                      }`} />
+                      <span className="text-sm text-gray-400">
+                        {workerStatus?.stt === "ready" ? "Loaded" : workerStatus?.stt === "loading" || workerStatus?.stt === "initializing" ? sttDownloadProgress > 0 && sttDownloadProgress < 1 ? `Downloading (${Math.round(sttDownloadProgress * 100)}%)...` : "Loading..." : workerStatus?.stt === "fallback" ? "Fallback mode" : "Not initialized"}
+                      </span>
+                    </div>
+                    {sttDownloadProgress > 0 && sttDownloadProgress < 1 && (
+                      <div className="w-full bg-dark-700 rounded-full h-2 mb-2">
+                        <div className="h-2 rounded-full bg-neon-blue transition-all duration-300" style={{ width: `${Math.round(sttDownloadProgress * 100)}%` }} />
+                      </div>
+                    )}
+                  </div>
+
+                  {/* LLM Model (LaMini) */}
+                  <div className="p-4 rounded-xl bg-dark-800/50 border border-dark-600/50">
+                    <div className="flex items-center justify-between mb-3">
+                      <h4 className="font-medium text-white">Local AI</h4>
+                      <span className="text-xs text-gray-500">LaMini ~250MB</span>
+                    </div>
+                    <div className="flex items-center space-x-2 mb-2">
+                      <div className={`w-2 h-2 rounded-full ${
+                        llm.state.status === "ready" ? "bg-neon-green" : llm.state.status === "loading" || llm.state.status === "initializing" ? "bg-neon-yellow animate-pulse" : "bg-red-500"
+                      }`} />
+                      <span className="text-sm text-gray-400">
+                        {llm.state.status === "ready" ? "Loaded" : llm.state.status === "loading" || llm.state.status === "initializing" ? llm.state.progress > 0 && llm.state.progress < 1 ? `Downloading (${Math.round(llm.state.progress * 100)}%)...` : "Loading..." : llm.state.status === "error" ? `Error: ${llm.state.error}` : "Idle"}
+                      </span>
+                    </div>
+                    {llm.state.progress > 0 && llm.state.progress < 1 && (
+                      <div className="w-full bg-dark-700 rounded-full h-2 mb-2">
+                        <div className="h-2 rounded-full bg-neon-purple transition-all duration-300" style={{ width: `${Math.round(llm.state.progress * 100)}%` }} />
+                      </div>
+                    )}
+                    {llm.state.status !== "ready" && (
+                      <button
+                        onClick={() => llm.startLoad()}
+                        className="mt-2 text-xs bg-neon-blue/10 text-neon-blue px-3 py-1.5 rounded-lg hover:bg-neon-blue/20 transition-colors border border-neon-blue/30"
+                      >
+                        {llm.state.status === "error" ? "Retry" : "Load Model"}
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Accessibility Settings */}
             {activeTab === "accessibility" && (

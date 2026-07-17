@@ -15,6 +15,7 @@ export default function SafeTime({
   const [formattedTime, setFormattedTime] = useState("--:--");
 
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setMounted(true);
 
     // Calculate time format based on the format prop

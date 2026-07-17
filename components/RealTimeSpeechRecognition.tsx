@@ -31,6 +31,7 @@ export default function RealTimeSpeechRecognition({
       (window as any).webkitSpeechRecognition;
 
     if (SpeechRecognition) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setIsSupported(true);
 
       const recognition = new SpeechRecognition();

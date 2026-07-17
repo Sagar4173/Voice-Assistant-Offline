@@ -394,6 +394,7 @@ export default function SmartVoiceInput({
   ]);
 
   // Stop handler
+  const handleStopRef = useRef<() => void>(() => {});
   const handleStop = useCallback(async () => {
     if (!isActive && !recordingState.isRecording) return;
 
@@ -405,7 +406,7 @@ export default function SmartVoiceInput({
         console.log(
           `Recording too short (${elapsed}ms), waiting ${remaining}ms more...`,
         );
-        setTimeout(() => handleStop(), remaining);
+        setTimeout(() => handleStopRef.current(), remaining);
         return;
       }
     }
@@ -441,6 +442,7 @@ export default function SmartVoiceInput({
     recordingState.isRecording,
     stopFallbackRecording,
   ]);
+  useEffect(() => { handleStopRef.current = handleStop; }, [handleStop]);
 
   // Get status message
   const getStatusMessage = () => {

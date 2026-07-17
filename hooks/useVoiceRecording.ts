@@ -550,7 +550,7 @@ export function useVoiceRecording({
         clearInterval(durationIntervalRef.current);
       }
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+     
   }, []);
 
   return {

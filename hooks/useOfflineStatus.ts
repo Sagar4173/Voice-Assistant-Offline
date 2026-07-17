@@ -142,6 +142,7 @@ export function useOfflineStatus() {
     // Computed values
     isOnline: status.isOnline,
     hasQueuedOperations: queuedOperations.length > 0,
+    // eslint-disable-next-line react-hooks/purity
     timeSinceOnline: Date.now() - status.lastOnline,
   };
 }
