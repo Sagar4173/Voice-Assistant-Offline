@@ -59,6 +59,12 @@ export interface APIError {
   message: string;
 }
 
+export interface StreamChunk {
+  text?: string;
+  done?: boolean;
+  error?: string;
+}
+
 // Recording state
 export interface RecordingState {
   isRecording: boolean;
