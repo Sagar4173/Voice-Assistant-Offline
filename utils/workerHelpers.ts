@@ -90,7 +90,7 @@ export async function initializeSTTWorker(
   };
 
   try {
-    await postWorkerMessage(worker, message, 15000); // 15 seconds - worker JS needs time to load
+    await postWorkerMessage(worker, message, 60000);
     // Debug: STT worker initialized successfully
   } catch (error) {
     // If initialization fails, log but don't break the app

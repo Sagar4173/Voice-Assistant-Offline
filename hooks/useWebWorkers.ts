@@ -150,34 +150,9 @@ export function useWebWorkers({
     setCapabilities(newCapabilities);
   }, []);
 
-  // Process audio with STT worker (only when worker is actually responsive)
   const processAudio = useCallback(
-    async (
-      audioData: Float32Array,
-      sampleRate: number = 16000,
-    ): Promise<string> => {
-      if (!sttWorkerRef.current) {
-        throw new Error("STT worker is not available");
-      }
-      // Only send audio to the worker if it successfully initialized (status="ready").
-      // When status is "fallback", the worker init already timed out — sending
-      // PROCESS_AUDIO will just timeout again after 30s.
-      if (status.stt !== "ready") {
-        console.warn(
-          "processAudio: STT worker not ready (status:",
-          status.stt,
-          "), skipping",
-        );
-        return "";
-      }
-
-      console.log("processAudio: Sending audio data to worker:", {
-        type: typeof audioData,
-        isArray: Array.isArray(audioData),
-        length: audioData ? audioData.length : 0,
-        constructor: audioData ? audioData.constructor.name : "null",
-        firstFewSamples: audioData ? Array.from(audioData.slice(0, 5)) : "N/A",
-      });
+    async (audioData: Float32Array, sampleRate: number = 16000): Promise<string> => {
+      if (!sttWorkerRef.current) throw new Error("STT worker is not available");
 
       return new Promise((resolve, reject) => {
         const worker = sttWorkerRef.current!;
@@ -185,47 +160,23 @@ export function useWebWorkers({
 
         const handleMessage = (event: MessageEvent) => {
           const { type, payload, id } = event.data;
-
-          console.log("processAudio: Received worker message:", {
-            type,
-            payload,
-            id,
-            messageId,
-          });
-
           if (id === messageId) {
             worker.removeEventListener("message", handleMessage);
-
-            if (type === "RESULT") {
-              const text = payload.text || "";
-              console.log("processAudio: Extracted text:", text);
-
-              // Return whatever text the worker produced (may be empty)
-              resolve(text);
-            } else if (type === "ERROR") {
-              reject(new Error(payload.error || "STT processing failed"));
-            }
+            if (type === "RESULT") resolve(payload.text || "");
+            else if (type === "ERROR") reject(new Error(payload.error || "STT processing failed"));
           }
         };
 
         worker.addEventListener("message", handleMessage);
-        worker.postMessage({
-          type: "PROCESS_AUDIO",
-          payload: {
-            audioData,
-            config: { sampleRate },
-          },
-          id: messageId,
-        });
+        worker.postMessage({ type: "PROCESS_AUDIO", payload: { audioData, type: "final", config: { sampleRate } }, id: messageId });
 
-        // Timeout after 30 seconds
         setTimeout(() => {
           worker.removeEventListener("message", handleMessage);
           reject(new Error("STT processing timeout"));
         }, 30000);
       });
     },
-    [status.stt],
+    [],
   );
 
   // Restart workers if they fail
