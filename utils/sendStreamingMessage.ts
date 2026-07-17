@@ -1,4 +1,4 @@
-interface StreamCallbacks {
+export interface StreamCallbacks {
   onToken: (text: string) => void;
   onDone: (fullText: string) => void;
   onError: (error: Error) => void;
