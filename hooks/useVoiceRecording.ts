@@ -9,6 +9,7 @@ interface UseVoiceRecordingOptions {
   onError?: (error: Error) => void;
   maxDuration?: number; // in milliseconds
   chunkSize?: number; // in samples
+  vadThreshold?: number; // 0-1, lower = more sensitive
 }
 
 export function useVoiceRecording({
@@ -17,6 +18,7 @@ export function useVoiceRecording({
   onError,
   maxDuration = 300000, // 5 minutes default
   chunkSize = 4096,
+  vadThreshold = 0.02,
 }: UseVoiceRecordingOptions = {}) {
   const [recordingState, setRecordingState] = useState<RecordingState>({
     isRecording: false,
@@ -37,6 +39,8 @@ export function useVoiceRecording({
   const startTimeRef = useRef<number>(0);
   const animationFrameRef = useRef<number>(0);
   const durationIntervalRef = useRef<NodeJS.Timeout | null>(null);
+  const silenceTimerRef = useRef<number>(0);
+  const SILENCE_TIMEOUT = 800;
 
   // Check browser support
   useEffect(() => {
@@ -241,6 +245,7 @@ export function useVoiceRecording({
           duration: 0,
           audioLevel: 0,
         });
+        silenceTimerRef.current = 0;
 
         try {
           console.log("Processing recorded audio, total chunks:", blobs.length);
@@ -454,6 +459,25 @@ export function useVoiceRecording({
       durationIntervalRef.current = null;
     }
   }, [recordingState.isRecording]);
+
+  // VAD: auto-stop recording on sustained silence
+  useEffect(() => {
+    if (!recordingState.isRecording) {
+      silenceTimerRef.current = 0;
+      return;
+    }
+
+    if (recordingState.audioLevel < vadThreshold) {
+      if (silenceTimerRef.current === 0) {
+        silenceTimerRef.current = Date.now();
+      } else if (Date.now() - silenceTimerRef.current > SILENCE_TIMEOUT) {
+        silenceTimerRef.current = 0;
+        stopRecording();
+      }
+    } else {
+      silenceTimerRef.current = 0;
+    }
+  }, [recordingState.audioLevel, recordingState.isRecording, stopRecording, vadThreshold]);
 
   // Pause recording
   const pauseRecording = useCallback(() => {

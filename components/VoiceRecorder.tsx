@@ -40,9 +40,6 @@ export default function VoiceRecorder({
   const [retryCount, setRetryCount] = useState(0);
   const recordingStartedRef = useRef(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const silenceTimerRef = useRef<number>(0);
-  const SILENCE_TIMEOUT = 800;
-  const SILENCE_THRESHOLD = parseFloat(localStorage.getItem("vad_threshold") || "0.02");
 
   const { preferences, updatePreference } = useUserPreferences();
 
@@ -132,6 +129,7 @@ export default function VoiceRecorder({
     onRecordingComplete: handleRecordingComplete,
     onError: handleRecordingError,
     maxDuration,
+    vadThreshold: preferences.vadThreshold,
   });
 
   const handleStartStop = useCallback(async () => {
@@ -190,24 +188,6 @@ export default function VoiceRecorder({
       ctx.stroke();
     }
   }, [recordingState.audioLevel, recordingState.isRecording]);
-
-  useEffect(() => {
-    if (!recordingState.isRecording) {
-      silenceTimerRef.current = 0;
-      return;
-    }
-
-    if (recordingState.audioLevel < SILENCE_THRESHOLD) {
-      if (silenceTimerRef.current === 0) {
-        silenceTimerRef.current = Date.now();
-      } else if (Date.now() - silenceTimerRef.current > SILENCE_TIMEOUT) {
-        silenceTimerRef.current = 0;
-        stopRecording();
-      }
-    } else {
-      silenceTimerRef.current = 0;
-    }
-  }, [recordingState.audioLevel, recordingState.isRecording, stopRecording]);
 
   if (!isSupported) {
     return (

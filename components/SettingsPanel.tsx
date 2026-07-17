@@ -216,21 +216,27 @@ export default function SettingsPanel({ isOpen, onClose, sttDownloadProgress = 0
 
                   {/* Voice Activity Detection Sensitivity */}
                   <div className="py-3">
-                    <div className="space-y-2">
-                      <label className="text-sm font-medium text-white">Voice Activity Detection Sensitivity</label>
-                      <input
-                        type="range"
-                        min="0.01"
-                        max="0.1"
-                        step="0.005"
-                        defaultValue="0.02"
-                        onChange={(e) => {
-                          localStorage.setItem("vad_threshold", e.target.value);
-                        }}
-                        className="w-full"
-                      />
-                      <p className="text-xs text-gray-400">Higher = stops more aggressively on silence</p>
+                    <div className="flex items-center justify-between mb-2">
+                      <label className="text-sm font-medium text-gray-300">
+                        VAD Sensitivity
+                      </label>
+                      <span className="text-sm text-gray-400">
+                        {Math.round((preferences as any).vadThreshold * 100)}%
+                      </span>
                     </div>
+                    <input
+                      type="range"
+                      min="0.01"
+                      max="0.1"
+                      step="0.005"
+                      value={(preferences as any).vadThreshold}
+                      onChange={(e) =>
+                        handlePreferenceChange("vadThreshold" as any, parseFloat(e.target.value))
+                      }
+                      title="Voice activity detection sensitivity"
+                      className="w-full"
+                    />
+                    <p className="text-xs text-gray-400 mt-1">Lower = more sensitive, Higher = stops more aggressively on silence</p>
                   </div>
 
                   {/* Audio Enhancement Options */}
@@ -345,39 +351,6 @@ export default function SettingsPanel({ isOpen, onClose, sttDownloadProgress = 0
                           </span>
                         </button>
                       ))}
-                    </div>
-                  </div>
-
-                  {/* Theme Selector */}
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium text-white">Theme</label>
-                    <div className="flex gap-3">
-                      <button
-                        onClick={() =>
-                          handlePreferenceChange("theme", "neon-dark" as any)
-                        }
-                        className={`flex-1 p-3 rounded-xl border-2 transition-all ${
-                          preferences.theme === "neon-dark"
-                            ? "border-neon-blue bg-neon-blue/10"
-                            : "border-dark-600 bg-dark-800/50 hover:border-dark-500"
-                        }`}
-                      >
-                        <div className="h-6 w-full rounded bg-gradient-to-r from-dark-900 via-dark-800 to-dark-900 mb-2 border border-dark-600" />
-                        <span className="text-xs text-gray-300">Neon Dark</span>
-                      </button>
-                      <button
-                        onClick={() =>
-                          handlePreferenceChange("theme", "minimal-dark" as any)
-                        }
-                        className={`flex-1 p-3 rounded-xl border-2 transition-all ${
-                          preferences.theme === "minimal-dark"
-                            ? "border-neon-blue bg-neon-blue/10"
-                            : "border-dark-600 bg-dark-800/50 hover:border-dark-500"
-                        }`}
-                      >
-                        <div className="h-6 w-full rounded bg-dark-800 mb-2 border border-dark-600" />
-                        <span className="text-xs text-gray-300">Minimal</span>
-                      </button>
                     </div>
                   </div>
 

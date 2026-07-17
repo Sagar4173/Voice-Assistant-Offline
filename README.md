@@ -16,9 +16,8 @@ A real-time voice assistant with speech-to-text, AI chat, and text-to-speech —
 | AI Responses (Local LLM) | ⚠️ Experimental | Via Transformers.js, ~250MB, slow first inference |
 | Text-to-Speech | ✅ Working | Web Speech API, browser-native |
 | PWA / Offline Caching | ✅ Working | Service worker with cache-first strategy |
-| Dark/Light Theme | ✅ Working | Persisted preference |
 | Voice Activity Detection | ✅ Working | Configurable silence threshold |
-| Keyboard Shortcuts | ✅ Working | Space, Esc, Ctrl+Enter, T, M |
+| Keyboard Shortcuts | ✅ Working | Space, Esc, Ctrl+Enter, M |
 | Conversation History | ✅ Working | Stored in IndexedDB, searchable |
 
 ## Features

@@ -6,19 +6,6 @@ import { NotificationProvider } from "@/components/NotificationSystem";
 
 export default function App({ Component, pageProps }: AppProps) {
   useEffect(() => {
-    // Apply theme from preferences
-    try {
-      const stored = localStorage.getItem("voice-assistant-preferences");
-      if (stored) {
-        const { theme } = JSON.parse(stored);
-        document.documentElement.setAttribute("data-theme", theme || "neon-dark");
-      } else {
-        document.documentElement.setAttribute("data-theme", "neon-dark");
-      }
-    } catch {
-      document.documentElement.setAttribute("data-theme", "neon-dark");
-    }
-
     // Register service worker
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker

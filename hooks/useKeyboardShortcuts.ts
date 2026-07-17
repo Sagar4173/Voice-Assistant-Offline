@@ -16,7 +16,6 @@ export function useKeyboardShortcuts(shortcuts: ShortcutMap, enabled: boolean = 
       const key = e.key === " " ? "Space" : e.key;
       if (e.ctrlKey && key === "Enter") shortcuts["Ctrl+Enter"]?.();
       else if (e.ctrlKey && key === "k") shortcuts["Ctrl+k"]?.();
-      else if (key === "t" && !e.ctrlKey && !e.metaKey) shortcuts["t"]?.();
       else if (key === "m" && !e.ctrlKey && !e.metaKey) shortcuts["m"]?.();
       else if (key === "Space") { e.preventDefault(); shortcuts["Space"]?.(); }
       else if (key === "Escape") shortcuts["Escape"]?.();

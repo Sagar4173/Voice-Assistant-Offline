@@ -1600,16 +1600,4 @@ textarea:focus-visible {
   background: transparent;
 }
 
-/* Minimal Dark Theme Variant */
-html[data-theme="minimal-dark"] .particle-blue,
-html[data-theme="minimal-dark"] .particle-purple,
-html[data-theme="minimal-dark"] .particle-green,
-html[data-theme="minimal-dark"] .holographic-grid {
-  opacity: 0.15 !important;
-}
 
-html[data-theme="minimal-dark"] .animate-float,
-html[data-theme="minimal-dark"] .animate-float-delayed,
-html[data-theme="minimal-dark"] .animate-float-delayed-2 {
-  opacity: 0.2 !important;
-}

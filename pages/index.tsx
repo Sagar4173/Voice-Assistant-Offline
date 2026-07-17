@@ -441,18 +441,6 @@ export default function Home() {
       }
     },
     "Ctrl+k": () => textareaRef.current?.focus(),
-    "t": () => {
-      try {
-        const stored = localStorage.getItem("voice-assistant-preferences");
-        if (stored) {
-          const prefs = JSON.parse(stored);
-          prefs.theme = prefs.theme === "light" ? "dark" : "light";
-          localStorage.setItem("voice-assistant-preferences", JSON.stringify(prefs));
-          document.documentElement.setAttribute("data-theme", prefs.theme);
-          window.location.reload();
-        }
-      } catch {}
-    },
     "m": () => {
       try {
         const stored = localStorage.getItem("voice-assistant-preferences");
