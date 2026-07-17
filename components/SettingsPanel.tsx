@@ -211,6 +211,25 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                     />
                   </div>
 
+                  {/* Voice Activity Detection Sensitivity */}
+                  <div className="py-3">
+                    <div className="space-y-2">
+                      <label className="text-sm font-medium text-white">Voice Activity Detection Sensitivity</label>
+                      <input
+                        type="range"
+                        min="0.01"
+                        max="0.1"
+                        step="0.005"
+                        defaultValue="0.02"
+                        onChange={(e) => {
+                          localStorage.setItem("vad_threshold", e.target.value);
+                        }}
+                        className="w-full"
+                      />
+                      <p className="text-xs text-gray-400">Higher = stops more aggressively on silence</p>
+                    </div>
+                  </div>
+
                   {/* Audio Enhancement Options */}
                   <div className="space-y-3">
                     <h4 className="text-sm font-medium text-gray-300">

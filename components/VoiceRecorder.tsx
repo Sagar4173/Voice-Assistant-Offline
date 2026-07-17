@@ -39,6 +39,10 @@ export default function VoiceRecorder({
   const [hasShownTip, setHasShownTip] = useState(false);
   const [retryCount, setRetryCount] = useState(0);
   const recordingStartedRef = useRef(false);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const silenceTimerRef = useRef<number>(0);
+  const SILENCE_TIMEOUT = 800;
+  const SILENCE_THRESHOLD = parseFloat(localStorage.getItem("vad_threshold") || "0.02");
 
   const { preferences, updatePreference } = useUserPreferences();
 
@@ -51,7 +55,7 @@ export default function VoiceRecorder({
   }, []);
 
   const handleRecordingComplete = useCallback(
-    async (audioData: Float32Array) => {
+    async (audioData: Float32Array, _sampleRate?: number) => {
       setIsRecordingComplete(true);
       recordingStartedRef.current = false;
 
@@ -159,20 +163,51 @@ export default function VoiceRecorder({
     }
   }, [recordingState.isPaused, pauseRecording, resumeRecording]);
 
-  // Audio level visualization
-  const audioLevelPercentage = Math.round(recordingState.audioLevel * 100);
-  const audioLevelBars = Array.from({ length: 10 }, (_, i) => (
-    <div
-      key={i}
-      className={`w-1 sm:w-1.5 h-6 sm:h-8 mx-0.5 rounded transition-colors duration-100 ${
-        i < audioLevelPercentage / 10
-          ? recordingState.isRecording
-            ? "bg-red-500"
-            : "bg-gray-400"
-          : "bg-dark-700"
-      }`}
-    />
-  ));
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+
+    const { width, height } = canvas;
+    ctx.clearRect(0, 0, width, height);
+
+    if (recordingState.isRecording || recordingState.audioLevel > 0) {
+      const centerY = height / 2;
+      const level = Math.min(1, recordingState.audioLevel * 10);
+      const amplitude = level * (height * 0.4);
+
+      ctx.beginPath();
+      ctx.strokeStyle = recordingState.isRecording ? "#00d4ff" : "#666";
+      ctx.lineWidth = 2;
+
+      for (let x = 0; x < width; x++) {
+        const phase = (x / width) * Math.PI * 4;
+        const y = centerY + Math.sin(phase) * amplitude * (x / width);
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+    }
+  }, [recordingState.audioLevel, recordingState.isRecording]);
+
+  useEffect(() => {
+    if (!recordingState.isRecording) {
+      silenceTimerRef.current = 0;
+      return;
+    }
+
+    if (recordingState.audioLevel < SILENCE_THRESHOLD) {
+      if (silenceTimerRef.current === 0) {
+        silenceTimerRef.current = Date.now();
+      } else if (Date.now() - silenceTimerRef.current > SILENCE_TIMEOUT) {
+        silenceTimerRef.current = 0;
+        stopRecording();
+      }
+    } else {
+      silenceTimerRef.current = 0;
+    }
+  }, [recordingState.audioLevel, recordingState.isRecording, stopRecording]);
 
   if (!isSupported) {
     return (
@@ -211,10 +246,13 @@ export default function VoiceRecorder({
       </div>
 
       {/* Audio Level Visualization */}
-      <div className="flex items-center justify-center mb-4 sm:mb-6 h-8 sm:h-12">
-        <div className="flex items-end space-x-0.5 sm:space-x-1">
-          {audioLevelBars}
-        </div>
+      <div className="flex items-center justify-center mb-4 sm:mb-6 h-16 sm:h-20">
+        <canvas
+          ref={canvasRef}
+          width={300}
+          height={64}
+          className="w-full max-w-xs h-16 rounded-lg"
+        />
       </div>
 
       {/* Duration Display */}
