@@ -24,6 +24,7 @@ export function useWebWorkers({
 
   const [capabilities, setCapabilities] = useState(getWorkerCapabilities());
   const [error, setError] = useState<string | null>(null);
+  const [sttDownloadProgress, setSttDownloadProgress] = useState<number>(0);
 
   const sttWorkerRef = useRef<Worker | null>(null);
   const initializationPromiseRef = useRef<Promise<void> | null>(null);
@@ -136,6 +137,12 @@ export function useWebWorkers({
         );
         setStatus((prev) => ({ ...prev, stt: "ready" }));
       }
+      if (event.data.type === "LOAD_STATUS") {
+        setSttDownloadProgress(event.data.payload.progress || 0);
+        if (event.data.payload.status === "ready") {
+          setSttDownloadProgress(1);
+        }
+      }
     };
 
     worker.addEventListener("message", handleModelLoaded);
@@ -226,6 +233,7 @@ export function useWebWorkers({
     status,
     capabilities,
     error,
+    sttDownloadProgress,
     areWorkersReady,
 
     // Actions

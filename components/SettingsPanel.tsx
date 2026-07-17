@@ -16,13 +16,16 @@ import {
 } from "lucide-react";
 import { useUserPreferences } from "@/hooks/useUserPreferences";
 import { audioFeedback } from "@/utils/audioFeedback";
+import { WorkerStatus } from "@/types";
 
 interface SettingsPanelProps {
   isOpen: boolean;
   onClose: () => void;
+  sttDownloadProgress?: number;
+  workerStatus?: WorkerStatus;
 }
 
-export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
+export default function SettingsPanel({ isOpen, onClose, sttDownloadProgress = 0, workerStatus }: SettingsPanelProps) {
   const { preferences, updatePreference, resetPreferences } =
     useUserPreferences();
   const [activeTab, setActiveTab] = useState("audio");
@@ -704,6 +707,26 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                         }`}
                       />
                     </button>
+                  </div>
+
+                  {/* Speech Model Status */}
+                  <div className="py-3 border-t border-dark-600/50">
+                    <label className="text-sm font-medium text-gray-300 mb-2 block">
+                      Speech Model Status
+                    </label>
+                    <div className="flex items-center space-x-2">
+                      <div className={`w-2 h-2 rounded-full ${
+                        workerStatus?.stt === "ready" ? "bg-neon-green" : workerStatus?.stt === "loading" ? "bg-neon-yellow animate-pulse" : "bg-red-500"
+                      }`} />
+                      <span className="text-sm text-gray-400">
+                        {workerStatus?.stt === "ready" ? "Whisper tiny.en loaded" : workerStatus?.stt === "loading" ? sttDownloadProgress > 0 && sttDownloadProgress < 1 ? `Downloading (${Math.round(sttDownloadProgress * 100)}%)...` : "Loading..." : "Not initialized"}
+                      </span>
+                    </div>
+                    {sttDownloadProgress > 0 && sttDownloadProgress < 1 && (
+                      <div className="w-full bg-dark-700 rounded-full h-1.5 mt-2">
+                        <div className="h-1.5 rounded-full bg-neon-blue transition-all duration-300" style={{ width: `${Math.round(sttDownloadProgress * 100)}%` }} />
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>

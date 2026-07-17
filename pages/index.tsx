@@ -103,6 +103,7 @@ export default function Home() {
     processAudio,
     areWorkersReady,
     error: workerError,
+    sttDownloadProgress,
   } = useWebWorkers({
     onError: (err) => setError(err.message),
   });
@@ -647,6 +648,20 @@ export default function Home() {
                                       : "Loading speech processing capabilities..."}
                                 </ClientOnly>
                               </p>
+                              {sttDownloadProgress > 0 && sttDownloadProgress < 1 && (
+                                <div className="mt-3">
+                                  <div className="flex justify-between text-xs text-gray-400 mb-1">
+                                    <span>Downloading speech model...</span>
+                                    <span>{Math.round(sttDownloadProgress * 100)}%</span>
+                                  </div>
+                                  <div className="w-full bg-dark-700 rounded-full h-2">
+                                    <div
+                                      className="h-2 rounded-full bg-neon-blue transition-all duration-300"
+                                      style={{ width: `${Math.round(sttDownloadProgress * 100)}%` }}
+                                    />
+                                  </div>
+                                </div>
+                              )}
                             </div>
                           </div>
                           <div className="text-right">
@@ -1175,6 +1190,8 @@ export default function Home() {
               <SettingsPanel
                 isOpen={showSettings}
                 onClose={() => setShowSettings(false)}
+                sttDownloadProgress={sttDownloadProgress}
+                workerStatus={workerStatus}
               />
             </ClientOnly>
 

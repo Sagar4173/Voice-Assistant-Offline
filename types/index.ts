@@ -105,7 +105,7 @@ export interface CacheStrategy {
 
 // Worker initialization status
 export interface WorkerStatus {
-  stt: "idle" | "initializing" | "ready" | "error" | "fallback";
+  stt: "idle" | "initializing" | "loading" | "ready" | "error" | "fallback";
 }
 
 export type LLMWorkerStatus = "idle" | "initializing" | "loading" | "ready" | "error";
