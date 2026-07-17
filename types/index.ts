@@ -102,6 +102,24 @@ export interface WorkerStatus {
   stt: "idle" | "initializing" | "ready" | "error" | "fallback";
 }
 
+export type LLMWorkerStatus = "idle" | "initializing" | "loading" | "ready" | "error";
+
+export interface LLMWorkerMessage extends WorkerMessage {
+  type: "INITIALIZE" | "GENERATE" | "GET_STATUS" | "RESULT" | "ERROR" | "LOAD_STATUS" | "INITIALIZED" | "WORKER_READY" | "STATUS";
+  payload: {
+    text?: string;
+    history?: Array<{ role: string; content: string }>;
+    model?: string;
+    status?: string;
+    progress?: number;
+    loaded?: number;
+    total?: number;
+    error?: string;
+    isLoaded?: boolean;
+    isLoading?: boolean;
+  };
+}
+
 // Audio processing pipeline state
 export interface PipelineState {
   stage:
