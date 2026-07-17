@@ -70,19 +70,12 @@ class TTSEngine {
       if (options.pitch !== undefined) utterance.pitch = options.pitch;
       if (options.volume !== undefined) utterance.volume = options.volume;
 
-      // Since we can't capture the actual audio output from Speech Synthesis API,
-      // we'll create a mock audio buffer that represents the synthesis
       const estimatedDuration = this.estimateDuration(text, options.rate || 1);
       const sampleRate = 22050;
       const samples = Math.floor(estimatedDuration * sampleRate);
 
-      utterance.onstart = () => {
-        // TTS synthesis started
-      };
-
       utterance.onend = () => {
-        // TTS synthesis completed
-        const audioBuffer = this.createMockAudioBuffer(samples, sampleRate);
+        const audioBuffer = this.createSilenceBuffer(samples, sampleRate);
         resolve(audioBuffer);
       };
 
@@ -107,13 +100,24 @@ class TTSEngine {
     return Math.max(1, text.length / adjustedRate);
   }
 
-  private createMockAudioBuffer(
+  private createSilenceBuffer(
     samples: number,
-    sampleRate: number
+    _sampleRate: number
   ): Float32Array {
-    // Return a silent buffer - actual audio is played by the Web Speech API
-    // This buffer exists only to signal completion and for metrics tracking
     return new Float32Array(samples);
+  }
+
+  async speakStream(text: string, options: TTSEngineOptions = {}): Promise<void> {
+    if (!this.synthesis || !this.isInitialized) throw new Error("TTS not initialized");
+    return new Promise((resolve, reject) => {
+      const utterance = new SpeechSynthesisUtterance(text);
+      if (options.rate !== undefined) utterance.rate = options.rate;
+      if (options.pitch !== undefined) utterance.pitch = options.pitch;
+      if (options.volume !== undefined) utterance.volume = options.volume;
+      utterance.onend = () => resolve();
+      utterance.onerror = (e) => reject(new Error(`TTS failed: ${e.error}`));
+      this.synthesis!.speak(utterance);
+    });
   }
 
   getAvailableVoices(): SpeechSynthesisVoice[] {

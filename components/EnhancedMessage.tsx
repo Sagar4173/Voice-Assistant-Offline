@@ -9,7 +9,6 @@ import {
   Check,
   MoreHorizontal,
   Sparkles,
-  Zap,
   Trash2,
 } from "lucide-react";
 import { ConversationMessage } from "@/types";
@@ -251,6 +250,7 @@ interface EnhancedMessageProps {
   onPlayAudio?: (text: string) => Promise<void>;
   onDelete?: (id: string) => void;
   isPlaying?: boolean;
+  isStreaming?: boolean;
   className?: string;
 }
 
@@ -259,6 +259,7 @@ export default function EnhancedMessage({
   onPlayAudio,
   onDelete,
   isPlaying = false,
+  isStreaming = false,
   className = "",
 }: EnhancedMessageProps) {
   const [copied, setCopied] = useState(false);
@@ -374,6 +375,9 @@ export default function EnhancedMessage({
                   <p className="leading-relaxed whitespace-pre-wrap">
                     {message.content}
                   </p>
+                )}
+                {isStreaming && (
+                  <span className="inline-block w-0.5 h-4 bg-neon-blue animate-pulse ml-0.5 align-text-bottom" />
                 )}
               </div>
 
