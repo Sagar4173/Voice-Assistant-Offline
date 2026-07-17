@@ -38,6 +38,7 @@ import OnboardingExperience from "@/components/OnboardingExperience";
 import OfflineIndicator from "@/components/OfflineIndicator";
 import PerformanceMetricsComponent from "@/components/PerformanceMetrics";
 import { useUserPreferences } from "@/hooks/useUserPreferences";
+import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 
 export default function Home() {
   const [messages, setMessages] = useState<ConversationMessage[]>([]);
@@ -426,31 +427,44 @@ export default function Home() {
     setShowOnboarding(false);
   }, []);
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement;
-      const isInputFocused = target.tagName === "INPUT" || target.tagName === "TEXTAREA";
-
-      if (e.key === "Escape") {
-        if (isSpeaking) {
-          handleStopSpeaking();
-        }
-        if (error) {
-          setError(null);
-        }
-        return;
+  useKeyboardShortcuts({
+    "Space": () => textareaRef.current?.focus(),
+    "Escape": () => {
+      if (isSpeaking) handleStopSpeaking();
+      if (error) setError(null);
+    },
+    "Ctrl+Enter": () => {
+      const val = textInput.trim();
+      if (val && !isProcessing) {
+        setTextInput("");
+        handleTranscript(val);
       }
-
-      if (e.key === "k" && e.ctrlKey && !isInputFocused) {
-        e.preventDefault();
-        clearConversation();
-        return;
-      }
-    };
-
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isSpeaking, error, handleStopSpeaking, clearConversation]);
+    },
+    "Ctrl+k": () => textareaRef.current?.focus(),
+    "t": () => {
+      try {
+        const stored = localStorage.getItem("voice-assistant-preferences");
+        if (stored) {
+          const prefs = JSON.parse(stored);
+          prefs.theme = prefs.theme === "light" ? "dark" : "light";
+          localStorage.setItem("voice-assistant-preferences", JSON.stringify(prefs));
+          document.documentElement.setAttribute("data-theme", prefs.theme);
+          window.location.reload();
+        }
+      } catch {}
+    },
+    "m": () => {
+      try {
+        const stored = localStorage.getItem("voice-assistant-preferences");
+        if (stored) {
+          const prefs = JSON.parse(stored);
+          prefs.voiceVolume = prefs.voiceVolume > 0 ? 0 : 0.8;
+          localStorage.setItem("voice-assistant-preferences", JSON.stringify(prefs));
+          window.location.reload();
+        }
+      } catch {}
+    },
+  });
 
   return (
     <>

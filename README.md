@@ -6,6 +6,21 @@
 
 A real-time voice assistant with speech-to-text, AI chat, and text-to-speech — designed for offline-first operation and privacy.
 
+## Feature Status
+
+| Feature | Status | Notes |
+|---|---|---|
+| Speech-to-Text (Web Speech API) | ✅ Working | Requires internet, live mic only |
+| Speech-to-Text (Whisper offline) | ✅ Working | Via Transformers.js, ~150MB model download |
+| AI Responses (Gemini) | ✅ Working | Requires API key + internet, streaming supported |
+| AI Responses (Local LLM) | ⚠️ Experimental | Via Transformers.js, ~250MB, slow first inference |
+| Text-to-Speech | ✅ Working | Web Speech API, browser-native |
+| PWA / Offline Caching | ✅ Working | Service worker with cache-first strategy |
+| Dark/Light Theme | ✅ Working | Persisted preference |
+| Voice Activity Detection | ✅ Working | Configurable silence threshold |
+| Keyboard Shortcuts | ✅ Working | Space, Esc, Ctrl+Enter, T, M |
+| Conversation History | ✅ Working | Stored in IndexedDB, searchable |
+
 ## Features
 
 - Real-time voice recording with VAD auto-stop and waveform visualization
