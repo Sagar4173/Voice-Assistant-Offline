@@ -425,6 +425,32 @@ export default function Home() {
     setShowOnboarding(false);
   }, []);
 
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement;
+      const isInputFocused = target.tagName === "INPUT" || target.tagName === "TEXTAREA";
+
+      if (e.key === "Escape") {
+        if (isSpeaking) {
+          handleStopSpeaking();
+        }
+        if (error) {
+          setError(null);
+        }
+        return;
+      }
+
+      if (e.key === "k" && e.ctrlKey && !isInputFocused) {
+        e.preventDefault();
+        clearConversation();
+        return;
+      }
+    };
+
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isSpeaking, error, handleStopSpeaking, clearConversation]);
+
   return (
     <>
       <Head>
@@ -1077,6 +1103,17 @@ export default function Home() {
                                   setTextInput("");
                                   handleTranscript(val);
                                   // Reset height
+                                  if (textareaRef.current) {
+                                    textareaRef.current.style.height = "auto";
+                                  }
+                                }
+                              }
+                              if (e.key === "Enter" && e.ctrlKey) {
+                                e.preventDefault();
+                                const val = textInput.trim();
+                                if (val && !isProcessing) {
+                                  setTextInput("");
+                                  handleTranscript(val);
                                   if (textareaRef.current) {
                                     textareaRef.current.style.height = "auto";
                                   }
