@@ -12,7 +12,6 @@ import {
   Check,
   Settings,
   Headphones,
-  Smartphone,
 } from "lucide-react";
 import { useUserPreferences } from "@/hooks/useUserPreferences";
 import { audioFeedback } from "@/utils/audioFeedback";
@@ -81,34 +80,34 @@ export default function OnboardingExperience({
       icon: Star,
       content: (
         <div className="text-center space-y-6">
-          <div className="w-20 h-20 mx-auto bg-gradient-to-br from-blue-500 to-purple-600 rounded-full flex items-center justify-center">
+          <div className="w-20 h-20 mx-auto bg-gradient-to-br from-neon-blue to-neon-purple rounded-full flex items-center justify-center">
             <Star className="w-10 h-10 text-white" />
           </div>
           <div>
-            <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
+            <h3 className="text-2xl font-bold text-white mb-2">
               Experience Premium Voice AI
             </h3>
-            <p className="text-gray-600 dark:text-gray-300 max-w-md mx-auto">
+            <p className="text-gray-300 max-w-md mx-auto">
               Get started with our intelligent voice assistant that works
               seamlessly online and offline, with crystal-clear audio and smart
               error recovery.
             </p>
           </div>
           <div className="grid grid-cols-2 gap-4 max-w-md mx-auto">
-            <div className="flex items-center space-x-2 text-sm text-gray-600 dark:text-gray-300">
-              <Shield className="w-4 h-4 text-green-500" />
+            <div className="flex items-center space-x-2 text-sm text-gray-300">
+              <Shield className="w-4 h-4 text-neon-green" />
               <span>Privacy First</span>
             </div>
-            <div className="flex items-center space-x-2 text-sm text-gray-600 dark:text-gray-300">
-              <Zap className="w-4 h-4 text-yellow-500" />
+            <div className="flex items-center space-x-2 text-sm text-gray-300">
+              <Zap className="w-4 h-4 text-neon-yellow" />
               <span>Lightning Fast</span>
             </div>
-            <div className="flex items-center space-x-2 text-sm text-gray-600 dark:text-gray-300">
-              <Wifi className="w-4 h-4 text-blue-500" />
+            <div className="flex items-center space-x-2 text-sm text-gray-300">
+              <Wifi className="w-4 h-4 text-neon-blue" />
               <span>Works Offline</span>
             </div>
-            <div className="flex items-center space-x-2 text-sm text-gray-600 dark:text-gray-300">
-              <Volume2 className="w-4 h-4 text-purple-500" />
+            <div className="flex items-center space-x-2 text-sm text-gray-300">
+              <Volume2 className="w-4 h-4 text-neon-purple" />
               <span>Crystal Clear</span>
             </div>
           </div>
@@ -124,20 +123,20 @@ export default function OnboardingExperience({
         <div className="text-center space-y-6">
           <div
             className={`w-20 h-20 mx-auto rounded-full flex items-center justify-center transition-colors ${
-              microphoneGranted ? "bg-green-500" : "bg-gray-300"
+              microphoneGranted ? "bg-neon-green" : "bg-dark-600"
             }`}
           >
             <Mic
               className={`w-10 h-10 ${
-                microphoneGranted ? "text-white" : "text-gray-500"
+                microphoneGranted ? "text-dark-900" : "text-gray-400"
               }`}
             />
           </div>
           <div>
-            <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2">
+            <h3 className="text-xl font-bold text-white mb-2">
               Enable Microphone Access
             </h3>
-            <p className="text-gray-600 dark:text-gray-300 max-w-md mx-auto">
+            <p className="text-gray-300 max-w-md mx-auto">
               To use voice recording features, we need access to your
               microphone. Your privacy is protected - audio is processed locally
               when possible.
@@ -146,18 +145,18 @@ export default function OnboardingExperience({
           {!microphoneGranted ? (
             <button
               onClick={requestMicrophoneAccess}
-              className="premium-button bg-blue-500 hover:bg-blue-600 text-white px-6 py-3 rounded-lg font-medium transition-colors"
+              className="bg-neon-blue hover:bg-neon-blue/80 text-black px-6 py-3 rounded-lg font-medium transition-colors"
             >
               Grant Microphone Access
             </button>
           ) : (
-            <div className="flex items-center justify-center space-x-2 text-green-600">
+            <div className="flex items-center justify-center space-x-2 text-neon-green">
               <Check className="w-5 h-5" />
               <span className="font-medium">Microphone access granted!</span>
             </div>
           )}
-          <div className="text-xs text-gray-500 dark:text-gray-400 max-w-sm mx-auto">
-            💡 If you don't see a permission prompt, check your browser's
+          <div className="text-xs text-gray-400 max-w-sm mx-auto">
+            If you don't see a permission prompt, check your browser's
             address bar for microphone settings
           </div>
         </div>
@@ -172,20 +171,16 @@ export default function OnboardingExperience({
         <div className="text-center space-y-6">
           <div
             className={`w-20 h-20 mx-auto rounded-full flex items-center justify-center transition-colors ${
-              audioTestComplete ? "bg-green-500" : "bg-blue-500"
+              audioTestComplete ? "bg-neon-green" : "bg-neon-blue"
             }`}
           >
-            <Headphones
-              className={`w-10 h-10 ${
-                audioTestComplete ? "text-white" : "text-white"
-              }`}
-            />
+            <Headphones className="w-10 h-10 text-dark-900" />
           </div>
           <div>
-            <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2">
+            <h3 className="text-xl font-bold text-white mb-2">
               Audio Quality Test
             </h3>
-            <p className="text-gray-600 dark:text-gray-300 max-w-md mx-auto">
+            <p className="text-gray-300 max-w-md mx-auto">
               Test your audio setup to ensure the best voice assistant
               experience.
             </p>
@@ -193,21 +188,21 @@ export default function OnboardingExperience({
           <div className="space-y-4">
             <button
               onClick={testSpeakers}
-              className="premium-button bg-purple-500 hover:bg-purple-600 text-white px-6 py-2 rounded-lg font-medium transition-colors"
+              className="bg-neon-purple hover:bg-neon-purple/80 text-white px-6 py-2 rounded-lg font-medium transition-colors"
             >
               Test Speakers
             </button>
             {microphoneGranted && (
               <button
                 onClick={testMicrophone}
-                className="premium-button bg-blue-500 hover:bg-blue-600 text-white px-6 py-2 rounded-lg font-medium transition-colors ml-4"
+                className="bg-neon-blue hover:bg-neon-blue/80 text-black px-6 py-2 rounded-lg font-medium transition-colors ml-4"
               >
                 Test Microphone
               </button>
             )}
           </div>
           {audioTestComplete && (
-            <div className="flex items-center justify-center space-x-2 text-green-600">
+            <div className="flex items-center justify-center space-x-2 text-neon-green">
               <Check className="w-5 h-5" />
               <span className="font-medium">Audio test completed!</span>
             </div>
@@ -224,13 +219,13 @@ export default function OnboardingExperience({
       content: (
         <div className="space-y-6">
           <div className="text-center">
-            <div className="w-20 h-20 mx-auto bg-gradient-to-br from-green-500 to-blue-600 rounded-full flex items-center justify-center">
-              <Settings className="w-10 h-10 text-white" />
+            <div className="w-20 h-20 mx-auto bg-gradient-to-br from-neon-green to-neon-blue rounded-full flex items-center justify-center">
+              <Settings className="w-10 h-10 text-dark-900" />
             </div>
-            <h3 className="text-xl font-bold text-gray-900 dark:text-white mb-2 mt-4">
+            <h3 className="text-xl font-bold text-white mb-2 mt-4">
               Customize Your Experience
             </h3>
-            <p className="text-gray-600 dark:text-gray-300 max-w-md mx-auto">
+            <p className="text-gray-300 max-w-md mx-auto">
               Adjust these settings to match your preferences. You can change
               these anytime later.
             </p>
@@ -238,12 +233,12 @@ export default function OnboardingExperience({
 
           <div className="space-y-4 max-w-md mx-auto">
             {/* Audio Feedback */}
-            <div className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
+            <div className="flex items-center justify-between p-3 bg-dark-800 rounded-lg">
               <div>
-                <label className="font-medium text-gray-900 dark:text-white">
+                <label className="font-medium text-white">
                   Audio Feedback
                 </label>
-                <p className="text-sm text-gray-600 dark:text-gray-300">
+                <p className="text-sm text-gray-300">
                   Play sounds for interactions
                 </p>
               </div>
@@ -256,8 +251,8 @@ export default function OnboardingExperience({
                 }
                 className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
                   preferences.audioFeedbackEnabled
-                    ? "bg-blue-500"
-                    : "bg-gray-300"
+                    ? "bg-neon-blue"
+                    : "bg-dark-600"
                 }`}
               >
                 <span
@@ -271,12 +266,12 @@ export default function OnboardingExperience({
             </div>
 
             {/* Smart Features */}
-            <div className="flex items-center justify-between p-3 bg-gray-50 dark:bg-gray-800 rounded-lg">
+            <div className="flex items-center justify-between p-3 bg-dark-800 rounded-lg">
               <div>
-                <label className="font-medium text-gray-900 dark:text-white">
+                <label className="font-medium text-white">
                   Smart Retry
                 </label>
-                <p className="text-sm text-gray-600 dark:text-gray-300">
+                <p className="text-sm text-gray-300">
                   Auto-retry failed operations
                 </p>
               </div>
@@ -285,7 +280,7 @@ export default function OnboardingExperience({
                   updatePreference("smartRetry", !preferences.smartRetry)
                 }
                 className={`relative inline-flex h-6 w-11 items-center rounded-full transition-colors ${
-                  preferences.smartRetry ? "bg-blue-500" : "bg-gray-300"
+                  preferences.smartRetry ? "bg-neon-blue" : "bg-dark-600"
                 }`}
               >
                 <span
@@ -306,27 +301,27 @@ export default function OnboardingExperience({
       icon: Check,
       content: (
         <div className="text-center space-y-6">
-          <div className="w-20 h-20 mx-auto bg-gradient-to-br from-green-500 to-emerald-600 rounded-full flex items-center justify-center">
-            <Check className="w-10 h-10 text-white" />
+          <div className="w-20 h-20 mx-auto bg-gradient-to-br from-neon-green to-emerald-600 rounded-full flex items-center justify-center">
+            <Check className="w-10 h-10 text-dark-900" />
           </div>
           <div>
-            <h3 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-              Welcome Aboard! 🎉
+            <h3 className="text-2xl font-bold text-white mb-2">
+              Welcome Aboard!
             </h3>
-            <p className="text-gray-600 dark:text-gray-300 max-w-md mx-auto">
+            <p className="text-gray-300 max-w-md mx-auto">
               Your voice assistant is ready to use. You can start recording, ask
               questions, and enjoy a premium AI experience.
             </p>
           </div>
-          <div className="bg-blue-50 dark:bg-blue-900/30 p-4 rounded-lg max-w-md mx-auto">
-            <h4 className="font-semibold text-blue-900 dark:text-blue-100 mb-2">
+          <div className="bg-neon-blue/10 border border-neon-blue/30 p-4 rounded-lg max-w-md mx-auto">
+            <h4 className="font-semibold text-neon-blue mb-2">
               Quick Tips:
             </h4>
-            <ul className="text-sm text-blue-800 dark:text-blue-200 space-y-1">
-              <li>• Click the microphone to start recording</li>
-              <li>• Use Ctrl+R (Cmd+R) for quick recording</li>
-              <li>• Access settings anytime from the gear icon</li>
-              <li>• Works offline with limited features</li>
+            <ul className="text-sm text-neon-blue/80 space-y-1">
+              <li>Click the microphone to start recording</li>
+              <li>Use Ctrl+R (Cmd+R) for quick recording</li>
+              <li>Access settings anytime from the gear icon</li>
+              <li>Works offline with limited features</li>
             </ul>
           </div>
         </div>
@@ -362,36 +357,33 @@ export default function OnboardingExperience({
   const currentStepData = steps[currentStep];
 
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
-      <div className="bg-white dark:bg-gray-800 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden shadow-2xl">
-        {/* Progress Bar */}
+    <div className="fixed inset-0 bg-black/70 z-50 flex items-center justify-center p-4">
+      <div className="bg-dark-800 border border-dark-600/50 rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-hidden shadow-2xl">
         <div className="px-6 pt-6">
           <div className="flex items-center justify-between mb-2">
-            <h2 className="text-lg font-semibold text-gray-900 dark:text-white">
+            <h2 className="text-lg font-semibold text-white">
               Getting Started
             </h2>
-            <span className="text-sm text-gray-500 dark:text-gray-400">
+            <span className="text-sm text-gray-400">
               {currentStep + 1} of {steps.length}
             </span>
           </div>
-          <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2">
+          <div className="w-full bg-dark-700 rounded-full h-2">
             <div
-              className="bg-gradient-to-r from-blue-500 to-purple-600 h-2 rounded-full transition-all duration-300"
+              className="bg-gradient-to-r from-neon-blue to-neon-purple h-2 rounded-full transition-all duration-300"
               style={{ width: `${((currentStep + 1) / steps.length) * 100}%` }}
             />
           </div>
         </div>
 
-        {/* Content */}
         <div className="px-6 py-8 flex-1 overflow-y-auto">
           {currentStepData.content}
         </div>
 
-        {/* Footer */}
-        <div className="px-6 py-4 border-t border-gray-200 dark:border-gray-700 flex items-center justify-between">
+        <div className="px-6 py-4 border-t border-dark-600/50 flex items-center justify-between">
           <button
             onClick={onSkip}
-            className="text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 font-medium"
+            className="text-gray-400 hover:text-gray-200 font-medium"
           >
             Skip Setup
           </button>
@@ -400,7 +392,7 @@ export default function OnboardingExperience({
             {currentStep > 0 && (
               <button
                 onClick={prevStep}
-                className="flex items-center space-x-1 px-4 py-2 text-gray-600 hover:text-gray-800 dark:text-gray-400 dark:hover:text-gray-200 font-medium"
+                className="flex items-center space-x-1 px-4 py-2 text-gray-400 hover:text-gray-200 font-medium"
               >
                 <ChevronLeft className="w-4 h-4" />
                 <span>Back</span>
@@ -413,8 +405,8 @@ export default function OnboardingExperience({
                 disabled={!canProceed()}
                 className={`flex items-center space-x-1 px-6 py-2 rounded-lg font-medium transition-colors ${
                   canProceed()
-                    ? "bg-blue-500 hover:bg-blue-600 text-white"
-                    : "bg-gray-300 text-gray-500 cursor-not-allowed"
+                    ? "bg-neon-blue hover:bg-neon-blue/80 text-black"
+                    : "bg-dark-600 text-gray-500 cursor-not-allowed"
                 }`}
               >
                 <span>Next</span>
@@ -423,7 +415,7 @@ export default function OnboardingExperience({
             ) : (
               <button
                 onClick={onComplete}
-                className="flex items-center space-x-1 px-6 py-2 bg-green-500 hover:bg-green-600 text-white rounded-lg font-medium transition-colors"
+                className="flex items-center space-x-1 px-6 py-2 bg-neon-green hover:bg-neon-green/80 text-dark-900 rounded-lg font-medium transition-colors"
               >
                 <span>Get Started</span>
                 <Check className="w-4 h-4" />

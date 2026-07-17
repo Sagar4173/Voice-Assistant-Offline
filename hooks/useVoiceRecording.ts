@@ -341,7 +341,9 @@ export function useVoiceRecording({
           if (decodeCtx !== ctx) {
             try {
               decodeCtx.close();
-            } catch (_) {}
+            } catch {
+              // Audio context may already be closed
+            }
           }
         } catch (error) {
           console.error("Error processing final audio:", error);
@@ -352,7 +354,9 @@ export function useVoiceRecording({
           if (ctx && ctx.state !== "closed") {
             try {
               ctx.close();
-            } catch (_) {}
+            } catch {
+              // Audio context may already be closed
+            }
           }
           audioContextRef.current = null;
         }
@@ -501,7 +505,9 @@ export function useVoiceRecording({
       ) {
         try {
           mediaRecorderRef.current.stop();
-        } catch (_) {}
+        } catch {
+          // MediaRecorder may already be inactive
+        }
       }
       if (streamRef.current) {
         streamRef.current.getTracks().forEach((track) => track.stop());
@@ -509,7 +515,9 @@ export function useVoiceRecording({
       if (audioContextRef.current) {
         try {
           audioContextRef.current.close();
-        } catch (_) {}
+        } catch {
+          // AudioContext may already be closed
+        }
       }
       if (animationFrameRef.current) {
         cancelAnimationFrame(animationFrameRef.current);

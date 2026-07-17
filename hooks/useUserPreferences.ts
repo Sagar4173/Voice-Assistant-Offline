@@ -14,6 +14,7 @@ export interface UserPreferences {
   reducedMotion: boolean;
   highContrast: boolean;
   fontSize: "small" | "medium" | "large";
+  theme: "neon-dark" | "minimal-dark";
 
   // Behavior Settings
   autoStartRecording: boolean;
@@ -46,6 +47,7 @@ const defaultPreferences: UserPreferences = {
   reducedMotion: false,
   highContrast: false,
   fontSize: "medium",
+  theme: "neon-dark",
 
   // Behavior Settings
   autoStartRecording: false,

@@ -30,12 +30,8 @@ const nextConfig = {
     ];
   },
 
-  // Turbopack config (Next.js 16+ default bundler)
-  turbopack: {
-    resolveAlias: {
-      "@xenova/transformers": "@xenova/transformers/dist/transformers.min.js",
-    },
-  },
+  // Turbopack config (Next.js 16 requires explicit config when webpack is present)
+  turbopack: {},
 
   // Legacy webpack config kept for fallback (use --webpack flag)
   webpack: (config, { isServer }) => {

@@ -40,8 +40,8 @@ export default function OfflineIndicator({
       <ClientOnly
         fallback={
           <div className={`flex items-center space-x-2 ${className}`}>
-            <div className="flex items-center space-x-1 px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-600">
-              <div className="w-3 h-3 bg-gray-400 rounded-full"></div>
+            <div className="flex items-center space-x-1 px-2 py-1 rounded-full text-xs font-medium bg-dark-800 text-gray-400 border border-dark-600/50">
+              <div className="w-3 h-3 bg-gray-500 rounded-full"></div>
               <span>Checking...</span>
             </div>
           </div>
@@ -49,10 +49,10 @@ export default function OfflineIndicator({
       >
         <div className={`flex items-center space-x-2 ${className}`}>
           <div
-            className={`flex items-center space-x-1 px-2 py-1 rounded-full text-xs font-medium ${
+            className={`flex items-center space-x-1 px-2 py-1 rounded-full text-xs font-medium border backdrop-blur-sm ${
               status.isOnline
-                ? "bg-green-100 text-green-800"
-                : "bg-red-100 text-red-800"
+                ? "bg-neon-green/10 text-neon-green border-neon-green/30"
+                : "bg-red-500/10 text-red-400 border-red-500/30"
             }`}
           >
             {status.isOnline ? (
@@ -64,7 +64,7 @@ export default function OfflineIndicator({
           </div>
 
           {hasQueuedOperations && (
-            <div className="bg-yellow-100 text-yellow-800 px-2 py-1 rounded-full text-xs font-medium">
+            <div className="bg-amber-500/10 text-amber-300 px-2 py-1 rounded-full text-xs font-medium border border-amber-500/30">
               {status.queuedRequests} queued
             </div>
           )}
@@ -90,10 +90,10 @@ export default function OfflineIndicator({
         </div>
 
         <div
-          className={`px-3 py-1 rounded-full text-sm font-medium ${
+          className={`px-3 py-1 rounded-full text-sm font-medium border backdrop-blur-sm ${
             status.isOnline
-              ? "bg-green-100 text-green-800"
-              : "bg-red-100 text-red-800"
+              ? "bg-neon-green/10 text-neon-green border-neon-green/30"
+              : "bg-red-500/10 text-red-400 border-red-500/30"
           }`}
         >
           {status.isOnline ? "Connected" : "Disconnected"}
@@ -123,13 +123,13 @@ export default function OfflineIndicator({
 
         {/* Queued Operations - Enhanced with new queue system */}
         {(hasQueuedOperations || queueStatus.size > 0) && (
-          <div className="mt-4 p-3 bg-yellow-50 border border-yellow-200 rounded-lg">
-            <div className="flex items-center space-x-2 text-yellow-800 mb-2">
+          <div className="mt-4 p-3 bg-amber-500/10 border border-amber-500/30 rounded-lg">
+            <div className="flex items-center space-x-2 text-amber-300 mb-2">
               <MessageSquare className="w-4 h-4" />
               <span className="text-sm font-medium">Pending Operations</span>
             </div>
 
-            <div className="text-xs text-yellow-700 space-y-1">
+            <div className="text-xs text-amber-400 space-y-1">
               <div>
                 Legacy queue: {status.queuedRequests} operation
                 {status.queuedRequests !== 1 ? "s" : ""}
@@ -154,11 +154,11 @@ export default function OfflineIndicator({
 
         {/* Offline Capabilities */}
         {!status.isOnline && (
-          <div className="mt-4 p-3 bg-blue-50 border border-blue-200 rounded-lg">
-            <div className="text-sm text-blue-800 mb-2 font-medium">
+          <div className="mt-4 p-3 bg-neon-blue/10 border border-neon-blue/30 rounded-lg">
+            <div className="text-sm text-neon-blue mb-2 font-medium">
               Offline Mode Active
             </div>
-            <div className="text-xs text-blue-700 space-y-1">
+            <div className="text-xs text-neon-blue/80 space-y-1">
               <div>✓ Voice recording works offline</div>
               <div>✓ Speech-to-text processing available</div>
               <div>✓ Text-to-speech synthesis available</div>

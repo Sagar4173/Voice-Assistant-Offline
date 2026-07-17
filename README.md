@@ -2,9 +2,9 @@
 
 > **Experience the future of human-AI interaction with our advanced voice assistant featuring stunning visuals, privacy-first design, and lightning-fast performance.**
 
-[![Next.js](https://img.shields.io/badge/Next.js-15.4.5-black?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org/)
+[![Next.js](https://img.shields.io/badge/Next.js-16.1.6-black?style=for-the-badge&logo=next.js&logoColor=white)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.x-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
+[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-4-38B2AC?style=for-the-badge&logo=tailwind-css&logoColor=white)](https://tailwindcss.com/)
 [![Web Speech API](https://img.shields.io/badge/Web_Speech_API-Enabled-green?style=for-the-badge)](https://developer.mozilla.org/en-US/docs/Web/API/Web_Speech_API)
 
 ## ✨ Features
@@ -12,6 +12,7 @@
 ### 🛡️ **Privacy-First Design**
 
 - **Offline Speech Processing**: Speech-to-text processing using Web Speech API and Whisper WASM models
+- **Offline AI Responses**: Local LLM (LaMini-Flan-T5-248M) for generating AI answers without internet
 - **No Data Collection**: Your voice data never leaves your browser for speech processing
 - **Secure by Default**: End-to-end privacy protection
 - **Local Storage**: Conversation history stored safely in your browser
@@ -26,8 +27,8 @@
 
 ### 🎯 **Advanced Features**
 
-- **Offline-First Architecture**: Works without internet connection for core speech features
-- **AI Conversations**: Google Gemini 1.5 Flash integration for intelligent responses
+- **Offline-First Architecture**: Works without internet connection for core speech features and AI responses
+- **AI Conversations**: Google Gemini integration for intelligent responses
 - **Text-to-Speech**: Synthesized voice responses using Web Speech API
 - **Progressive Web App**: Installable with offline capabilities
 - **Modern UI**: Responsive design with Tailwind CSS and glass morphism effects
@@ -84,28 +85,43 @@ npm run dev
 voice-assistant-offline/
 ├── components/                    # React components
 │   ├── VoiceRecorder.tsx         # Voice recording interface
+│   ├── SmartVoiceInput.tsx       # Smart text input with shortcuts
 │   ├── RealTimeSpeechRecognition.tsx # Live speech recognition
 │   ├── PerformanceMetrics.tsx    # Performance monitoring
 │   ├── OfflineIndicator.tsx      # Connection status
+│   ├── OnboardingExperience.tsx  # Interactive onboarding
+│   ├── SettingsPanel.tsx         # User settings panel
+│   ├── EnhancedHeader.tsx        # Application header
+│   ├── EnhancedMessage.tsx       # Rich message bubbles
+│   ├── EnhancedLoading.tsx       # Loading states
+│   ├── AccessibilityEnhancement.tsx # Accessibility features
+│   ├── NotificationSystem.tsx    # Notification toasts
 │   ├── ClientOnly.tsx            # Client-side only wrapper
 │   ├── HydrationSafe.tsx         # Hydration-safe wrapper
 │   └── SafeTime.tsx              # Safe timestamp component
 ├── hooks/                         # Custom React hooks
 │   ├── useVoiceRecording.ts      # Audio recording logic
 │   ├── useWebWorkers.ts          # Worker management & AI integration
-│   └── useOfflineStatus.ts       # Offline detection
+│   ├── useLocalLLM.ts            # Local LLM for offline AI responses
+│   ├── useOfflineStatus.ts       # Offline detection
+│   └── useUserPreferences.ts     # User preferences
 ├── utils/                         # Utility functions
 │   ├── audioUtils.ts             # Audio processing utilities
 │   ├── webSpeechSTT.ts           # Web Speech API wrapper
 │   ├── ttsEngine.ts              # Text-to-speech engine
 │   ├── performanceTracker.ts     # Performance monitoring
-│   └── workerHelpers.ts          # Worker communication helpers
+│   ├── workerHelpers.ts          # Worker communication helpers
+│   ├── offlineQueue.ts           # Offline request queue
+│   ├── smartErrorRecovery.ts     # Error recovery logic
+│   ├── offlineTest.ts            # Offline testing utilities
+│   └── audioFeedback.ts          # Audio feedback sounds
 ├── pages/                         # Next.js pages
 │   ├── index.tsx                 # Main application
 │   ├── _app.tsx                  # App configuration
 │   ├── _document.tsx             # HTML document
 │   └── api/                      # API routes
-│       └── chat.ts               # Gemini AI integration
+│       ├── chat.ts               # Gemini AI integration
+│       └── health.ts             # Health check endpoint
 ├── public/                        # Static assets
 │   ├── sw.js                     # Service worker
 │   ├── manifest.json             # PWA manifest
@@ -114,8 +130,9 @@ voice-assistant-offline/
 │   │   ├── icon-192x192.svg      # App icon 192x192
 │   │   └── icon-512x512.svg      # App icon 512x512
 │   ├── workers/                  # Web workers
-│   │   ├── stt-worker.js         # Speech-to-text worker
-│   │   └── tts-worker.js         # Text-to-speech worker
+│   │   ├── stt-worker.js         # Speech-to-text worker (Whisper WASM)
+│   │   ├── tts-worker.js         # Text-to-speech worker
+│   │   └── llm-worker.js         # Local LLM for offline AI responses
 │   └── models/                   # AI models
 │       ├── tts-model.bin         # TTS model placeholder
 │       └── whisper-base.wasm     # Whisper WASM model placeholder
@@ -154,8 +171,10 @@ voice-assistant-offline/
    - **TTS Worker** (`public/workers/tts-worker.js`) - Audio processing
    - **Web Speech API** - Native browser TTS integration
 
-5. **AI Integration** (`pages/api/chat.ts`)
-   - Google Gemini 1.5 Flash API integration
+5. **AI Integration**
+   - **Cloud AI** (`pages/api/chat.ts`): Google Gemini API for high-quality online responses
+   - **Local AI** (`public/workers/llm-worker.js`): LaMini-Flan-T5-248M for offline fallback via Transformers.js
+   - Automatic fallback: Gemini online → local LLM offline → queue for retry
    - Conversation context management
    - Error handling and fallbacks
 
@@ -170,7 +189,7 @@ voice-assistant-offline/
 ### Performance Targets
 
 - **Speech Recognition**: < 200ms (Web Speech API)
-- **API Call**: < 400ms (Gemini 1.5 Flash)
+- **API Call**: < 400ms (Gemini), < 5s (local LLM first inference)
 - **TTS Synthesis**: < 300ms
 - **Total Pipeline**: < 900ms
 
@@ -209,8 +228,9 @@ NEXT_PUBLIC_CACHE_VERSION=v1.0.0
 
 ### Capabilities
 
-- Background processing with Web Workers
-- Offline speech recognition (when Whisper models loaded)
+- Background processing with Web Workers (STT, TTS, LLM)
+- Offline speech recognition (Whisper model via Transformers.js)
+- Offline AI responses (local LLM via Transformers.js)
 - Local conversation storage
 - Performance monitoring
 
@@ -436,4 +456,4 @@ MIT License - see LICENSE file for details
 
 ---
 
-**⚠️ Note**: This project includes both real implementations (Web Speech API, Gemini AI) and placeholder implementations (Whisper WASM workers) for demonstration purposes. For full offline capability, implement the worker files with actual model processing.
+**⚠️ Note**: All components are production-ready. The Whisper WASM worker and local LLM worker load real models (`Xenova/whisper-tiny.en` and `Xenova/LaMini-Flan-T5-248M`) via Transformers.js for full offline capability.

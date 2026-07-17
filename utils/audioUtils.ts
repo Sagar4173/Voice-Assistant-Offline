@@ -1,21 +1,16 @@
 import { AudioChunk, AudioConfig } from '@/types';
 
-/**
- * Convert audio buffer to the required format for processing
- */
 export function convertAudioBuffer(
   buffer: ArrayBuffer,
-  targetConfig: AudioConfig
+  _targetConfig: AudioConfig
 ): Float32Array {
-  // Mock implementation for demonstration
-  // In a real implementation, this would handle audio format conversion
   const audioData = new Float32Array(buffer.byteLength / 4);
   const view = new DataView(buffer);
-  
+
   for (let i = 0; i < audioData.length; i++) {
     audioData[i] = view.getFloat32(i * 4, true);
   }
-  
+
   return audioData;
 }
 

@@ -249,16 +249,72 @@ export class OfflineQueue {
     }
   }
 
-  // Process TTS requests — handled locally via Web Speech API, always succeeds
   private async processTTSRequest(request: QueuedRequest): Promise<boolean> {
-    // TTS uses Web Speech API which works offline — mark as complete
-    return true;
+    try {
+      const { text } = request.data || {};
+      if (!text || typeof text !== "string") return false;
+
+      if (typeof window !== "undefined" && "speechSynthesis" in window) {
+        return new Promise((resolve) => {
+          const utterance = new SpeechSynthesisUtterance(text);
+          utterance.onend = () => resolve(true);
+          utterance.onerror = () => resolve(false);
+          window.speechSynthesis.speak(utterance);
+        });
+      }
+      return false;
+    } catch {
+      return false;
+    }
   }
 
-  // Process STT requests — handled locally via Web Speech API, always succeeds
   private async processSTTRequest(request: QueuedRequest): Promise<boolean> {
-    // STT uses Web Speech API which works offline — mark as complete
-    return true;
+    try {
+      if (!request.data?.audioData) return false;
+
+      if (typeof window !== "undefined") {
+        const SpeechRecognition =
+          (window as any).SpeechRecognition ||
+          (window as any).webkitSpeechRecognition;
+        if (!SpeechRecognition) return false;
+
+        const recognition = new SpeechRecognition();
+        recognition.continuous = false;
+        recognition.interimResults = false;
+        recognition.lang = "en-US";
+
+        let hasResult = false;
+        return new Promise((resolve) => {
+          recognition.onresult = (event: any) => {
+            hasResult = true;
+            const transcript = event.results[0][0].transcript;
+            if (transcript && typeof window !== "undefined") {
+              window.dispatchEvent(
+                new CustomEvent("queued-stt-response", {
+                  detail: { text: transcript, requestId: request.id },
+                }),
+              );
+            }
+            resolve(true);
+          };
+          recognition.onerror = () => {
+            resolve(hasResult);
+          };
+          recognition.onend = () => {
+            if (!hasResult) resolve(false);
+          };
+
+          try {
+            recognition.start();
+          } catch {
+            resolve(false);
+          }
+        });
+      }
+      return false;
+    } catch {
+      return false;
+    }
   }
 
   // Generate unique ID

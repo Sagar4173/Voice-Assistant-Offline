@@ -157,16 +157,16 @@ export default function RealTimeSpeechRecognition({
 
   if (!isSupported) {
     return (
-      <div className={`p-3 sm:p-4 text-center text-gray-500 ${className}`}>
+      <div className={`p-3 sm:p-4 text-center text-gray-400 ${className}`}>
         <div className="space-y-2">
-          <p className="font-medium text-sm sm:text-base">
+          <p className="font-medium text-sm sm:text-base text-gray-300">
             Speech recognition is not supported in this browser.
           </p>
           <p className="text-xs sm:text-sm">
             Try using Chrome, Edge, or Safari.
           </p>
-          <p className="text-xs sm:text-sm text-blue-600">
-            💡 Switch to "Recording Mode" instead!
+          <p className="text-xs sm:text-sm text-neon-blue">
+            Switch to "Recording Mode" instead!
           </p>
         </div>
       </div>
@@ -176,19 +176,19 @@ export default function RealTimeSpeechRecognition({
   if (hasNetworkError) {
     return (
       <div
-        className={`p-3 sm:p-4 text-center text-orange-600 bg-orange-50 rounded-lg ${className}`}
+        className={`p-3 sm:p-4 text-center text-neon-orange bg-neon-orange/10 border border-neon-orange/30 rounded-lg ${className}`}
       >
         <div className="space-y-2 sm:space-y-3">
-          <p className="font-medium text-sm sm:text-base">⚠️ Network Error</p>
-          <p className="text-xs sm:text-sm">
+          <p className="font-medium text-sm sm:text-base">Network Error</p>
+          <p className="text-xs sm:text-sm text-gray-300">
             Real-time speech recognition requires an internet connection.
           </p>
-          <p className="text-xs sm:text-sm font-medium text-blue-600">
-            💡 Try switching to "Recording Mode" for offline speech processing!
+          <p className="text-xs sm:text-sm font-medium text-neon-blue">
+            Try switching to "Recording Mode" for offline speech processing!
           </p>
           <button
             onClick={() => setHasNetworkError(false)}
-            className="mt-2 px-3 py-1.5 text-xs sm:text-sm bg-blue-500 text-white rounded hover:bg-blue-600 transition-colors duration-200 touch-manipulation"
+            className="mt-2 px-3 py-1.5 text-xs sm:text-sm bg-neon-blue text-black rounded hover:bg-neon-blue/80 transition-colors duration-200 touch-manipulation"
           >
             Try Again
           </button>
@@ -208,13 +208,13 @@ export default function RealTimeSpeechRecognition({
         className={`
           relative w-14 h-14 sm:w-16 sm:h-16 rounded-full flex items-center justify-center
           transition-all duration-200 transform hover:scale-105
-          focus:outline-none focus:ring-4 focus:ring-blue-300
+          focus:outline-none focus:ring-4 focus:ring-neon-blue/50
           disabled:opacity-50 disabled:cursor-not-allowed disabled:transform-none
           touch-manipulation
           ${
             isListening
               ? "bg-red-500 hover:bg-red-600 text-white animate-pulse"
-              : "bg-blue-500 hover:bg-blue-600 text-white"
+              : "bg-neon-blue hover:bg-neon-blue/80 text-black"
           }
         `}
         title={isListening ? "Stop recording" : "Start recording"}
@@ -235,21 +235,21 @@ export default function RealTimeSpeechRecognition({
       <div className="text-center px-4">
         {isListening && (
           <div className="space-y-1 sm:space-y-2">
-            <p className="text-sm sm:text-base text-green-600 font-medium">
-              🎤 Listening... speak now
+            <p className="text-sm sm:text-base text-neon-green font-medium">
+              Listening... speak now
             </p>
-            <p className="text-xs sm:text-sm text-gray-500">
+            <p className="text-xs sm:text-sm text-gray-400">
               Speak clearly into your microphone
             </p>
           </div>
         )}
 
         {currentTranscript && (
-          <div className="p-3 bg-blue-50 border border-blue-200 rounded-lg max-w-md mx-auto">
-            <p className="text-xs sm:text-sm text-blue-800 font-medium">
+          <div className="p-3 bg-neon-blue/10 border border-neon-blue/30 rounded-lg max-w-md mx-auto">
+            <p className="text-xs sm:text-sm text-neon-blue font-medium">
               Transcript:
             </p>
-            <p className="text-xs sm:text-sm text-gray-700 mt-1 break-words">
+            <p className="text-xs sm:text-sm text-gray-300 mt-1 break-words">
               "{currentTranscript}"
             </p>
           </div>
@@ -257,11 +257,11 @@ export default function RealTimeSpeechRecognition({
 
         {!isListening && !currentTranscript && (
           <div className="space-y-1 sm:space-y-2">
-            <p className="text-xs sm:text-sm text-gray-500">
+            <p className="text-xs sm:text-sm text-gray-400">
               Click the microphone to start speaking
             </p>
-            <p className="text-xs text-gray-400">
-              Real-time speech recognition • Internet required
+            <p className="text-xs text-gray-500">
+              Real-time speech recognition - Internet required
             </p>
           </div>
         )}

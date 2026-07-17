@@ -102,7 +102,9 @@ export class WebSpeechSTT {
             this.currentResolve = null;
             try {
               this.recognition.stop();
-            } catch (_) {}
+            } catch {
+              // Recognition may already be stopped
+            }
           }
         }, 10000);
       } catch (error) {
@@ -137,7 +139,9 @@ export class WebSpeechSTT {
     if (this.recognition && this.isListening) {
       try {
         this.recognition.stop();
-      } catch (_) {}
+      } catch {
+        // Recognition may already be stopped
+      }
     }
   }
 }

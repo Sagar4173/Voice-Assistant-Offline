@@ -345,6 +345,39 @@ export default function SettingsPanel({ isOpen, onClose }: SettingsPanelProps) {
                     </div>
                   </div>
 
+                  {/* Theme Selector */}
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-white">Theme</label>
+                    <div className="flex gap-3">
+                      <button
+                        onClick={() =>
+                          handlePreferenceChange("theme", "neon-dark" as any)
+                        }
+                        className={`flex-1 p-3 rounded-xl border-2 transition-all ${
+                          preferences.theme === "neon-dark"
+                            ? "border-neon-blue bg-neon-blue/10"
+                            : "border-dark-600 bg-dark-800/50 hover:border-dark-500"
+                        }`}
+                      >
+                        <div className="h-6 w-full rounded bg-gradient-to-r from-dark-900 via-dark-800 to-dark-900 mb-2 border border-dark-600" />
+                        <span className="text-xs text-gray-300">Neon Dark</span>
+                      </button>
+                      <button
+                        onClick={() =>
+                          handlePreferenceChange("theme", "minimal-dark" as any)
+                        }
+                        className={`flex-1 p-3 rounded-xl border-2 transition-all ${
+                          preferences.theme === "minimal-dark"
+                            ? "border-neon-blue bg-neon-blue/10"
+                            : "border-dark-600 bg-dark-800/50 hover:border-dark-500"
+                        }`}
+                      >
+                        <div className="h-6 w-full rounded bg-dark-800 mb-2 border border-dark-600" />
+                        <span className="text-xs text-gray-300">Minimal</span>
+                      </button>
+                    </div>
+                  </div>
+
                   {/* Visual Accessibility */}
                   <div className="space-y-3">
                     <h4 className="text-sm font-medium text-gray-300">

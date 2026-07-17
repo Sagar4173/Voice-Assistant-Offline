@@ -124,9 +124,11 @@ export default async function handler(
 
     // Models to try in order — start with the newest/cheapest, fall back if
     // a model's free-tier quota is exhausted (limit: 0).
+    // As of July 2026, gemini-2.5-* models are unavailable to new users
+    // and older models have free-tier quotas of 0.
     const MODELS = [
-      "gemini-2.5-flash",
-      "gemini-2.5-flash-lite",
+      "gemini-3.1-flash-lite",
+      "gemini-3.5-flash",
       "gemini-2.0-flash",
     ];
 
@@ -148,11 +150,15 @@ export default async function handler(
         break; // Success — use this response
       }
 
-      // On 429 (quota exhausted), try the next model
-      if (geminiResponse.status === 429) {
+      // On 429 (quota exhausted) or 404 (model unavailable to new users),
+      // try the next model
+      if (
+        geminiResponse.status === 429 ||
+        geminiResponse.status === 404
+      ) {
         lastErrorData = await geminiResponse.json().catch(() => ({}));
         console.warn(
-          `Gemini model ${model} returned 429, trying next model...`,
+          `Gemini model ${model} returned ${geminiResponse.status}, trying next model...`,
           lastErrorData.error?.message,
         );
         continue;
