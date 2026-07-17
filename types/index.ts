@@ -38,17 +38,6 @@ export interface STTWorkerMessage extends WorkerMessage {
   };
 }
 
-export interface TTSWorkerMessage extends WorkerMessage {
-  type: "INITIALIZE" | "SYNTHESIZE" | "AUDIO_READY" | "ERROR";
-  payload: {
-    text?: string;
-    modelPath?: string;
-    audioBuffer?: ArrayBuffer;
-    voiceSettings?: VoiceSettings;
-    error?: string;
-  };
-}
-
 // Voice settings for TTS
 export interface VoiceSettings {
   speed: number;
@@ -111,7 +100,6 @@ export interface CacheStrategy {
 // Worker initialization status
 export interface WorkerStatus {
   stt: "idle" | "initializing" | "ready" | "error" | "fallback";
-  tts: "idle" | "initializing" | "ready" | "error" | "fallback";
 }
 
 // Audio processing pipeline state

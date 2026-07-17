@@ -1,4 +1,4 @@
-import { WorkerMessage, STTWorkerMessage, TTSWorkerMessage } from "@/types";
+import { WorkerMessage, STTWorkerMessage } from "@/types";
 
 /**
  * Helper to post messages to workers with promise-based responses
@@ -133,41 +133,6 @@ export async function finalizeSTT(worker: Worker): Promise<string> {
 
   const result = await postWorkerMessage<{ text: string }>(worker, message);
   return result.text;
-}
-
-/**
- * Initialize TTS worker with model
- */
-export async function initializeTTSWorker(
-  worker: Worker,
-  modelPath: string,
-): Promise<void> {
-  const message: TTSWorkerMessage = {
-    type: "INITIALIZE",
-    payload: { modelPath },
-  };
-
-  await postWorkerMessage(worker, message, 5000); // Reduce timeout to 5 seconds
-}
-
-/**
- * Synthesize speech with TTS worker
- */
-export async function synthesizeSpeech(
-  worker: Worker,
-  text: string,
-  voiceSettings?: any,
-): Promise<ArrayBuffer> {
-  const message: TTSWorkerMessage = {
-    type: "SYNTHESIZE",
-    payload: { text, voiceSettings },
-  };
-
-  const result = await postWorkerMessage<{ audioBuffer: ArrayBuffer }>(
-    worker,
-    message,
-  );
-  return result.audioBuffer;
 }
 
 /**

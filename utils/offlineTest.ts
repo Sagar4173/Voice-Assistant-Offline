@@ -28,9 +28,7 @@ export const testOfflineFunctionality = () => {
       if (cacheNames.length > 0) {
         const criticalFiles = [
           "/workers/stt-worker.js",
-          "/workers/tts-worker.js",
           "/models/whisper-base.wasm",
-          "/models/tts-model.bin",
         ];
 
         cacheNames[0] &&
@@ -71,17 +69,7 @@ export const testOfflineFunctionality = () => {
       );
     }
 
-    // Test TTS Worker
-    try {
-      const ttsWorker = new Worker("/workers/tts-worker.js");
-      console.log("✓ TTS Worker can be created");
-      ttsWorker.terminate();
-    } catch (error) {
-      console.log(
-        "✗ TTS Worker failed:",
-        error instanceof Error ? error.message : String(error)
-      );
-    }
+    // TTS uses Web Speech API directly (no worker needed)
   } else {
     console.log("✗ Web Workers not supported");
   }

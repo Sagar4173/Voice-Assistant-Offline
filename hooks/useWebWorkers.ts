@@ -3,37 +3,29 @@ import { WorkerStatus } from "@/types";
 import {
   createWorkerWithFallback,
   initializeSTTWorker,
-  initializeTTSWorker,
   terminateWorker,
   getWorkerCapabilities,
 } from "@/utils/workerHelpers";
-import { ttsEngine } from "@/utils/ttsEngine";
 
 interface UseWebWorkersOptions {
   sttWorkerPath?: string;
-  ttsWorkerPath?: string;
   sttModelPath?: string;
-  ttsModelPath?: string;
   onError?: (error: Error) => void;
 }
 
 export function useWebWorkers({
   sttWorkerPath = "/workers/stt-worker.js",
-  ttsWorkerPath = "/workers/tts-worker.js",
   sttModelPath = "/models/whisper-base.wasm",
-  ttsModelPath = "/models/tts-model.bin",
   onError,
 }: UseWebWorkersOptions = {}) {
   const [status, setStatus] = useState<WorkerStatus>({
     stt: "idle",
-    tts: "idle",
   });
 
   const [capabilities, setCapabilities] = useState(getWorkerCapabilities());
   const [error, setError] = useState<string | null>(null);
 
   const sttWorkerRef = useRef<Worker | null>(null);
-  const ttsWorkerRef = useRef<Worker | null>(null);
   const initializationPromiseRef = useRef<Promise<void> | null>(null);
   const statusRef = useRef(status);
   const initializedRef = useRef(false); // Track if we've already initialized
@@ -66,17 +58,13 @@ export function useWebWorkers({
 
     const initPromise = (async () => {
       try {
-        setStatus({ stt: "initializing", tts: "initializing" });
+        setStatus({ stt: "initializing" });
         setError(null);
 
         // Clean up existing workers first
         if (sttWorkerRef.current) {
           terminateWorker(sttWorkerRef.current);
           sttWorkerRef.current = null;
-        }
-        if (ttsWorkerRef.current) {
-          terminateWorker(ttsWorkerRef.current);
-          ttsWorkerRef.current = null;
         }
 
         console.log("Starting worker initialization...");
@@ -99,8 +87,6 @@ export function useWebWorkers({
               error,
             );
             setStatus((prev) => ({ ...prev, stt: "fallback" }));
-            // Don't throw - we have Web Speech API as fallback
-            // The voice assistant will work fine without the STT worker
           }
         } else {
           console.warn(
@@ -109,39 +95,12 @@ export function useWebWorkers({
           setStatus((prev) => ({ ...prev, stt: "fallback" }));
         }
 
-        // Initialize TTS Worker
-        const ttsWorker = createWorkerWithFallback(ttsWorkerPath, () => {
-          setStatus((prev) => ({ ...prev, tts: "error" }));
-        });
-
-        if (ttsWorker) {
-          ttsWorkerRef.current = ttsWorker;
-
-          try {
-            await initializeTTSWorker(ttsWorker, ttsModelPath);
-            setStatus((prev) => ({ ...prev, tts: "ready" }));
-            console.log("TTS worker initialized successfully");
-          } catch (error) {
-            console.warn(
-              "TTS worker initialization failed, using Web Speech API fallback:",
-              error,
-            );
-            setStatus((prev) => ({ ...prev, tts: "fallback" }));
-            // Don't throw - Web Speech API ttsEngine handles synthesis
-          }
-        } else {
-          console.warn(
-            "TTS worker creation failed, using Web Speech API fallback",
-          );
-          setStatus((prev) => ({ ...prev, tts: "fallback" }));
-        }
-
         console.log("Worker initialization completed");
       } catch (error) {
         const err = error as Error;
         console.error("Worker initialization error:", err);
         setError(err.message);
-        setStatus({ stt: "error", tts: "error" });
+        setStatus({ stt: "error" });
         onError?.(err);
       } finally {
         initializationPromiseRef.current = null;
@@ -153,9 +112,7 @@ export function useWebWorkers({
   }, [
     capabilities.webWorkers,
     sttWorkerPath,
-    ttsWorkerPath,
     sttModelPath,
-    ttsModelPath,
     onError,
   ]);
 
@@ -271,40 +228,6 @@ export function useWebWorkers({
     [status.stt],
   );
 
-  // Synthesize speech with real TTS engine
-  const synthesizeSpeech = useCallback(
-    async (text: string, voiceSettings?: any): Promise<ArrayBuffer> => {
-      try {
-        console.log(
-          "synthesizeSpeech: Starting TTS synthesis for:",
-          text.substring(0, 50) + "...",
-        );
-
-        // Always try the TTS engine first (Web Speech API - works in all modes)
-        await ttsEngine.initialize();
-
-        const audioBuffer = await ttsEngine.synthesize(text, {
-          rate: voiceSettings?.speed || 1.0,
-          pitch: voiceSettings?.pitch || 1.0,
-          volume: voiceSettings?.volume || 1.0,
-          voice: voiceSettings?.voice || "en-US",
-        });
-
-        console.log("synthesizeSpeech: TTS synthesis completed");
-        return audioBuffer.buffer as ArrayBuffer;
-      } catch (error) {
-        console.error("synthesizeSpeech: TTS engine failed:", error);
-        throw new Error(`Speech synthesis failed: ${error}`);
-      }
-    },
-    [],
-  );
-
-  // Stop any in-progress speech synthesis
-  const stopSpeaking = useCallback(() => {
-    ttsEngine.stop();
-  }, []);
-
   // Restart workers if they fail
   const restartWorkers = useCallback(async () => {
     // Terminate existing workers
@@ -313,13 +236,8 @@ export function useWebWorkers({
       sttWorkerRef.current = null;
     }
 
-    if (ttsWorkerRef.current) {
-      terminateWorker(ttsWorkerRef.current);
-      ttsWorkerRef.current = null;
-    }
-
     // Reset status and initialization flag
-    setStatus({ stt: "idle", tts: "idle" });
+    setStatus({ stt: "idle" });
     setError(null);
     initializedRef.current = false;
 
@@ -330,9 +248,7 @@ export function useWebWorkers({
 
   // Check if workers are ready (including fallback mode)
   const areWorkersReady = useCallback((): boolean => {
-    const sttReady = status.stt === "ready" || status.stt === "fallback";
-    const ttsReady = status.tts === "ready" || status.tts === "fallback";
-    return sttReady && ttsReady;
+    return status.stt === "ready" || status.stt === "fallback";
   }, [status]);
 
   // Get worker status for debugging
@@ -342,7 +258,6 @@ export function useWebWorkers({
       capabilities,
       error,
       sttWorkerExists: !!sttWorkerRef.current,
-      ttsWorkerExists: !!ttsWorkerRef.current,
     };
   }, [status, capabilities, error]);
 
@@ -351,9 +266,6 @@ export function useWebWorkers({
     return () => {
       if (sttWorkerRef.current) {
         terminateWorker(sttWorkerRef.current);
-      }
-      if (ttsWorkerRef.current) {
-        terminateWorker(ttsWorkerRef.current);
       }
     };
   }, []);
@@ -368,8 +280,6 @@ export function useWebWorkers({
     // Actions
     initializeWorkers: initializeWorkersOnce,
     processAudio,
-    synthesizeSpeech,
-    stopSpeaking,
     restartWorkers,
 
     // Utilities
@@ -377,6 +287,5 @@ export function useWebWorkers({
 
     // Direct worker access (for advanced use cases)
     sttWorker: sttWorkerRef.current,
-    ttsWorker: ttsWorkerRef.current,
   };
 }

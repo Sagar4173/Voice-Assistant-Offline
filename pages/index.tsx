@@ -24,6 +24,7 @@ import HydrationSafe from "@/components/HydrationSafe";
 import EnhancedHeader from "@/components/EnhancedHeader";
 import EnhancedMessage from "@/components/EnhancedMessage";
 import { useWebWorkers } from "@/hooks/useWebWorkers";
+import { ttsEngine } from "@/utils/ttsEngine";
 import { useOfflineStatus } from "@/hooks/useOfflineStatus";
 import {
   ConversationMessage,
@@ -100,8 +101,6 @@ export default function Home() {
   const {
     status: workerStatus,
     processAudio,
-    synthesizeSpeech,
-    stopSpeaking,
     areWorkersReady,
     error: workerError,
   } = useWebWorkers({
@@ -113,9 +112,9 @@ export default function Home() {
 
   // Stop speaking and reset state
   const handleStopSpeaking = useCallback(() => {
-    stopSpeaking();
+    ttsEngine.stop();
     setIsSpeaking(false);
-  }, [stopSpeaking]);
+  }, []);
 
   // Add a message to the conversation
   const addMessage = useCallback(
@@ -258,7 +257,8 @@ export default function Home() {
         performanceTracker.startTimer("tts-processing");
 
         try {
-          await synthesizeSpeech(responseText, {
+          await ttsEngine.initialize();
+          await ttsEngine.synthesize(responseText, {
             volume: preferences.voiceVolume,
           });
           const ttsLatency = performanceTracker.endTimer("tts-processing");
@@ -314,7 +314,7 @@ export default function Home() {
         setCurrentTranscript("");
       }
     },
-    [addMessage, messages, isOnline, synthesizeSpeech],
+    [addMessage, messages, isOnline],
   );
 
   // Process offline queue when coming back online
@@ -638,18 +638,6 @@ export default function Home() {
                                     {workerStatus.stt}
                                   </span>
                                 </div>
-                                <div className="flex items-center space-x-2">
-                                  <span>TTS:</span>
-                                  <span
-                                    className={`font-semibold ${
-                                      workerStatus.tts === "ready"
-                                        ? "text-neon-green"
-                                        : "text-neon-yellow"
-                                    }`}
-                                  >
-                                    {workerStatus.tts}
-                                  </span>
-                                </div>
                               </ClientOnly>
                             </div>
                           </div>
@@ -946,7 +934,8 @@ export default function Home() {
                               onPlayAudio={async (text: string) => {
                                 try {
                                   setIsSpeaking(true);
-                                  await synthesizeSpeech(text, {
+                                  await ttsEngine.initialize();
+                                  await ttsEngine.synthesize(text, {
                                     volume: preferences.voiceVolume,
                                   });
                                 } catch (error) {
