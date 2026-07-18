@@ -25,7 +25,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
   }
   geminiMessages.push({ role: "user", parts: [{ text: message }] });
 
-  const MODELS = ["gemini-2.0-flash", "gemini-1.5-flash"];
+  const MODELS = ["gemini-3.5-flash", "gemini-3-flash-preview"];
 
   const body = JSON.stringify({
     contents: geminiMessages,

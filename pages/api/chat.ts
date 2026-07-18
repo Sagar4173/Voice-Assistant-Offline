@@ -144,13 +144,9 @@ export default async function handler(
       },
     };
 
-    // Models to try in order — start with the newest/cheapest, fall back if
-    // a model's free-tier quota is exhausted (limit: 0).
-    // As of July 2026, gemini-2.5-* models are unavailable to new users
-    // and older models have free-tier quotas of 0.
     const MODELS = [
-      "gemini-2.0-flash",
-      "gemini-1.5-flash",
+      "gemini-3.5-flash",
+      "gemini-3-flash-preview",
     ];
 
     let geminiResponse: Response | null = null;

@@ -25,11 +25,6 @@ class MyDocument extends Document {
           <meta name="msapplication-TileColor" content="#00d4ff" />
           <meta name="msapplication-tap-highlight" content="no" />
           <meta name="theme-color" content="#0a0a0f" />
-          <meta
-            httpEquiv="Content-Security-Policy"
-            content="default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline' fonts.googleapis.com; font-src 'self' fonts.gstatic.com data:; img-src 'self' data: blob:; connect-src 'self' https:; worker-src 'self' blob:; media-src 'self'"
-          />
-
           <link
             rel="apple-touch-icon"
             sizes="192x192"

@@ -50,29 +50,41 @@ export default function SmartVoiceInput({
   const [sttError, setSttError] = useState<string | null>(null);
   const [showTextInput, setShowTextInput] = useState(false);
   const [textInputValue, setTextInputValue] = useState("");
-  const [capabilities, setCapabilities] = useState({
-    hasWebSpeech: false,
-    hasMediaRecorder: false,
-    isOnline: true,
-  });
-
   const { preferences } = useUserPreferences();
   const { isOnline } = useOfflineStatus();
+
+  // Detect browser capabilities synchronously on first render (avoids flash of "not available")
+  const [capabilities, setCapabilities] = useState(() => {
+    if (typeof window === "undefined") {
+      return { hasWebSpeech: false, hasMediaRecorder: false, isOnline: true };
+    }
+    return {
+      hasWebSpeech: !!(
+        (window as any).SpeechRecognition ||
+        (window as any).webkitSpeechRecognition
+      ),
+      hasMediaRecorder: !!(
+        navigator.mediaDevices &&
+        typeof navigator.mediaDevices.getUserMedia === "function" &&
+        typeof MediaRecorder !== "undefined"
+      ),
+      isOnline: navigator.onLine,
+    };
+  });
+
   const recognitionRef = useRef<any>(null);
   const onTranscriptionRef = useRef(onTranscription);
   const fallbackTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const minDurationTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const recordingStartTimeRef = useRef<number>(0);
-  const realtimeFailedRef = useRef(false); // Remember if realtime already failed
-  const MIN_RECORDING_DURATION_MS = 1500; // Minimum 1.5s of audio
+  const realtimeFailedRef = useRef(false);
+  const MIN_RECORDING_DURATION_MS = 1500;
 
-  // Use stable ref-based callbacks to avoid re-creating useVoiceRecording on every render
   const callbacksRef = useRef({
     onRecordingComplete: async (_audioData: Float32Array, _sampleRate: number) => {},
     onError: (_error: Error) => {},
   });
 
-  // Voice recording hook for fallback
   const {
     recordingState,
     startRecording: startFallbackRecording,
@@ -84,29 +96,9 @@ export default function SmartVoiceInput({
     vadThreshold: preferences.vadThreshold,
   });
 
-  // Detect browser capabilities on mount
+  // Keep capabilities in sync when online status changes
   useEffect(() => {
-    const checkCapabilities = () => {
-      const hasWebSpeech = !!(
-        window.speechSynthesis &&
-        ((window as any).SpeechRecognition ||
-          (window as any).webkitSpeechRecognition)
-      );
-
-      const hasMediaRecorder = !!(
-        navigator.mediaDevices &&
-        typeof navigator.mediaDevices.getUserMedia === "function" &&
-        typeof MediaRecorder !== "undefined"
-      );
-
-      setCapabilities({
-        hasWebSpeech,
-        hasMediaRecorder,
-        isOnline,
-      });
-    };
-
-    checkCapabilities();
+    setCapabilities((prev) => ({ ...prev, isOnline }));
   }, [isOnline]);
 
   // Keep onTranscriptionRef in sync for stale-closure-safe recognition handlers
