@@ -14,7 +14,7 @@ interface UseWebWorkersOptions {
 }
 
 export function useWebWorkers({
-  sttWorkerPath = "/workers/stt-worker.js",
+  sttWorkerPath = "/workers/stt-worker.js?v=2",
   sttModelPath = "/models/whisper-base.wasm",
   onError,
 }: UseWebWorkersOptions = {}) {

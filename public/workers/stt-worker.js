@@ -66,8 +66,6 @@ async function transcribeAudio(audioData, sampleRate) {
     var pipelineOpts = {
       language: "en",
       return_timestamps: false,
-      chunk_length_s: 30,
-      stride_length_s: 5,
     };
     if (sampleRate) {
       pipelineOpts.sampling_rate = sampleRate;
