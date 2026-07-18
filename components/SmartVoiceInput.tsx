@@ -229,8 +229,32 @@ export default function SmartVoiceInput({
 
       if (sttProcessAudio && sttStatus === "ready") {
         try {
+          // Normalize audio if too quiet — Whisper may return empty for
+          // low-amplitude input from certain microphone configurations.
+          let maxSample = 0;
+          for (let i = 0; i < audioData.length; i++) {
+            const abs = Math.abs(audioData[i]);
+            if (abs > maxSample) maxSample = abs;
+          }
+          let normalizedAudio = audioData;
+          if (maxSample > 0 && maxSample < 0.15) {
+            const gain = 0.3 / maxSample;
+            normalizedAudio = new Float32Array(audioData.length);
+            for (let i = 0; i < audioData.length; i++) {
+              normalizedAudio[i] = audioData[i] * gain;
+            }
+            console.log("processAudioWithSTT: boosted audio gain", {
+              maxSample: maxSample.toFixed(6),
+              gain: gain.toFixed(2),
+            });
+          } else {
+            console.log("processAudioWithSTT: audio level OK", {
+              maxSample: maxSample.toFixed(6),
+            });
+          }
+
           console.log("processAudioWithSTT: sending to Whisper worker...");
-          const text = await sttProcessAudio(audioData, sampleRate);
+          const text = await sttProcessAudio(normalizedAudio, sampleRate);
           console.log(
             "processAudioWithSTT: Whisper result:",
             JSON.stringify(text),

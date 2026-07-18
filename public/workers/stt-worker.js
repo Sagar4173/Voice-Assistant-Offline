@@ -51,16 +51,33 @@ async function loadModel() {
   }
 }
 
-async function transcribeAudio(audioData) {
+async function transcribeAudio(audioData, sampleRate) {
   if (!pipeline || !isLoaded) return "";
   try {
-    const result = await pipeline(audioData, {
+    console.log("STT Worker: transcribeAudio input stats:", {
+      length: audioData.length,
+      type: audioData.constructor.name,
+      sampleRate: sampleRate || "not provided",
+      firstFew: Array.from(audioData.slice(0, 10)).map(function(v) { return v.toFixed(6); }),
+      maxVal: Math.max.apply(null, Array.from(audioData.slice(0, 1000).filter(function(v) { return isFinite(v); }))),
+      minVal: Math.min.apply(null, Array.from(audioData.slice(0, 1000).filter(function(v) { return isFinite(v); }))),
+    });
+
+    var pipelineOpts = {
       language: "en",
       return_timestamps: false,
       chunk_length_s: 30,
       stride_length_s: 5,
-    });
-    return (result.text || "").trim();
+    };
+    if (sampleRate) {
+      pipelineOpts.sampling_rate = sampleRate;
+    }
+
+    var result = await pipeline(audioData, pipelineOpts);
+    console.log("STT Worker: Pipeline result keys:", Object.keys(result));
+    console.log("STT Worker: Pipeline result.text:", JSON.stringify(result.text));
+    var text = (result && result.text) || "";
+    return text.trim();
   } catch (err) {
     console.error("STT Worker: Transcribe error:", err);
     return "";
@@ -80,6 +97,7 @@ self.addEventListener("message", async (event) => {
       case "PROCESS_AUDIO":
         if (!payload.audioData) throw new Error("No audio data");
         const data = payload.audioData instanceof Float32Array ? payload.audioData : new Float32Array(payload.audioData);
+        const sampleRate = (payload.config && payload.config.sampleRate) || 16000;
 
         if (payload.type === "chunk") {
           audioBuffer.push(data);
@@ -92,10 +110,10 @@ self.addEventListener("message", async (event) => {
             let offset = 0;
             for (const chunk of audioBuffer) { combined.set(chunk, offset); offset += chunk.length; }
             audioBuffer = [];
-            const text = await transcribeAudio(combined);
+            const text = await transcribeAudio(combined, sampleRate);
             self.postMessage({ type: "RESULT", id, payload: { text, isPartial: false, status: "completed" } });
           } else {
-            const text = await transcribeAudio(data);
+            const text = await transcribeAudio(data, sampleRate);
             self.postMessage({ type: "RESULT", id, payload: { text, isPartial: false, status: "completed" } });
           }
         }
@@ -109,7 +127,7 @@ self.addEventListener("message", async (event) => {
           let offset = 0;
           for (const chunk of audioBuffer) { combined.set(chunk, offset); offset += chunk.length; }
           audioBuffer = [];
-          finalText = await transcribeAudio(combined);
+          finalText = await transcribeAudio(combined, 16000);
         }
         self.postMessage({ type: "RESULT", id, payload: { text: finalText, isPartial: false, isFinal: true, status: "completed" } });
         break;
