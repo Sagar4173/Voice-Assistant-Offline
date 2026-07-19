@@ -205,6 +205,8 @@ export default function Home() {
           content: msg.content,
         }));
 
+        let streamingSucceeded = false;
+
         if (isOnline) {
           // Try streaming SSE first
           try {
@@ -239,6 +241,7 @@ export default function Home() {
             await streamPromise;
             apiResponse = { message: streamedText };
             apiCallLatency = performanceTracker.endTimer("api-call");
+            streamingSucceeded = true;
           } catch (streamErr) {
             // Streaming failed — remove the empty placeholder and fall back to non-streaming
             setMessages((prev) => prev.slice(0, -1));
@@ -348,7 +351,12 @@ export default function Home() {
         }
 
         const responseText = apiResponse.message;
-        addMessage("assistant", responseText);
+
+        // Streaming already added the message via updateLastAssistantMessage,
+        // so skip the duplicate for that path.
+        if (!streamingSucceeded) {
+          addMessage("assistant", responseText);
+        }
 
         // Step 2: Text-to-Speech
         setIsSpeaking(true);

@@ -27,8 +27,21 @@ async function loadModel() {
       throw new Error("Transformers.js vendor file not found. Ensure /vendor/transformers.min.js exists for offline use.");
     }
 
-    const createPipeline = (self.Transformers || TransformersModule)?.pipeline;
+    const Transformers = self.Transformers || TransformersModule;
+    const createPipeline = Transformers?.pipeline;
     if (!createPipeline) throw new Error("Transformers.js pipeline not available");
+
+    // Point ONNX WASM backend to local vendor copy so we don't need CDN
+    // (required for offline operation).
+    const env = Transformers.env;
+    if (env?.backends?.onnx?.wasm) {
+      env.backends.onnx.wasm.wasmPaths = "/vendor/";
+    }
+
+    // Skip local /models/ 404s by disabling local model loading
+    if (env) {
+      env.allowLocalModels = false;
+    }
 
     pipeline = await createPipeline("automatic-speech-recognition", "Xenova/whisper-tiny.en", {
       progress_callback: (progress) => {

@@ -28,7 +28,8 @@ export function useWebWorkers({
   const [sttError, setSttError] = useState<string | undefined>();
 
   const sttModelStatus = useMemo(() => ({
-    status: status.stt === "idle" ? "idle" as const
+    status: sttDownloadProgress > 0 && sttDownloadProgress < 1 ? "downloading" as const
+      : status.stt === "idle" ? "idle" as const
       : status.stt === "initializing" ? "loading" as const
       : status.stt === "fallback" ? "loading" as const
       : status.stt === "ready" ? "ready" as const

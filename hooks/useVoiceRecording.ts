@@ -300,11 +300,14 @@ export function useVoiceRecording({
 
           console.log("Combined blob size:", combinedBlob.size, "bytes");
 
-          // We need a live AudioContext for decoding
+          // Use a dedicated AudioContext for decoding instead of reusing the
+          // recording ctx — a suspended-then-resumed context can produce
+          // corrupted (near-silent) AudioBuffer data after decodeAudioData.
           const decodeCtx =
-            ctx && ctx.state !== "closed"
-              ? ctx
-              : new (AudioContext || (window as any).webkitAudioContext)();
+            new (AudioContext || (window as any).webkitAudioContext)();
+          if (decodeCtx.state === "suspended") {
+            await decodeCtx.resume();
+          }
 
           // Decode the complete audio file
           const arrayBuffer = await combinedBlob.arrayBuffer();
@@ -404,9 +407,11 @@ export function useVoiceRecording({
         }
       };
 
-      // Start recording
-      console.log("Starting MediaRecorder with timeslice: 100ms");
-      mediaRecorder.start(100); // Collect data every 100ms
+      // Start recording — no timeslice so ondataavailable fires once with a
+      // complete valid WebM file that decodeAudioData can handle. Timesliced
+      // chunks produce concatenation artifacts that cause EncodingError.
+      console.log("Starting MediaRecorder (no timeslice)");
+      mediaRecorder.start();
 
       // Wait a moment for the recorder to start
       await new Promise((resolve) => setTimeout(resolve, 100));

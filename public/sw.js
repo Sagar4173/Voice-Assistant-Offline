@@ -1,5 +1,5 @@
 // Service Worker for offline-first voice assistant
-const CACHE_NAME = "voice-assistant-v1.0.1";
+const CACHE_NAME = "voice-assistant-v1.0.2";
 const STATIC_CACHE = `${CACHE_NAME}-static`;
 const DYNAMIC_CACHE = `${CACHE_NAME}-dynamic`;
 
@@ -36,7 +36,7 @@ const CRITICAL_FILES = [
 
 // Install event - cache static assets
 self.addEventListener("install", (event) => {
-  console.log("Service Worker: Installing v1.0.1");
+  console.log("Service Worker: Installing v1.0.2");
 
   event.waitUntil(
     (async () => {
@@ -147,6 +147,20 @@ self.addEventListener("fetch", (event) => {
 
   // Skip chrome-extension and devtools requests
   if (url.protocol !== "http:" && url.protocol !== "https:") {
+    return;
+  }
+
+  // Skip third-party model/CDN/font hosts — their fetch is handled by the
+  // Web Worker directly. Intercepting them in the SW causes CSP blocks on
+  // cross-origin fetches (Chrome enforces page CSP on SW fetch() calls).
+  if (
+    url.hostname.endsWith(".hf.co") ||
+    url.hostname === "huggingface.co" ||
+    url.hostname === "cdn.jsdelivr.net" ||
+    url.hostname.endsWith(".jsdelivr.net") ||
+    url.hostname === "fonts.googleapis.com" ||
+    url.hostname === "fonts.gstatic.com"
+  ) {
     return;
   }
 

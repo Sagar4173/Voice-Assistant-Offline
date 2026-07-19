@@ -10,8 +10,8 @@ A real-time voice assistant with speech-to-text, AI chat, and text-to-speech —
 
 | Feature | Status | Notes |
 |---|---|---|
-| Speech-to-Text (Web Speech API) | ✅ Working | Requires internet, live mic only |
-| Speech-to-Text (Whisper offline) | ✅ Working | Via Transformers.js, ~150MB model download |
+| Speech-to-Text (Whisper offline) | ✅ Working | Via Transformers.js, ~150MB model download, fully on-device |
+| Speech-to-Text (Web Speech API fallback) | ❌ Removed | Web Speech API requires Google servers — incompatible with offline-first |
 | AI Responses (Gemini) | ✅ Working | Requires API key + internet, streaming supported |
 | AI Responses (Local LLM) | ⚠️ Experimental | Via Transformers.js, ~250MB, slow first inference. Falls back from Gemini when offline or unavailable. |
 | Text-to-Speech | ✅ Working | Web Speech API, browser-native |
@@ -23,7 +23,7 @@ A real-time voice assistant with speech-to-text, AI chat, and text-to-speech —
 ## Features
 
 - Real-time voice recording with VAD auto-stop and waveform visualization
-- Speech-to-text via Web Speech API and offline Whisper (Transformers.js)
+- Speech-to-text via offline Whisper (Transformers.js) — fully on-device
 - AI responses via Gemini streaming SSE with local LLM fallback
 - Text-to-speech with streaming playback via Web Speech API
 - Keyboard shortcuts (Ctrl+Enter, Escape, Ctrl+K, Space, M)
@@ -51,7 +51,7 @@ Next.js, TypeScript, Tailwind CSS, Transformers.js, Web Speech API
 
 The app follows a three-tier pipeline:
 
-**STT** (Web Speech API / Whisper via Transformers.js) → **AI** (Gemini SSE / local LLM fallback) → **TTS** (streaming speech synthesis)
+**STT** (Whisper via Transformers.js — fully on-device) → **AI** (Gemini SSE / local LLM fallback) → **TTS** (streaming speech synthesis)
 
 Input is transcribed, sent to an AI model for response generation, and the response is spoken back to the user — all with offline fallback at every stage.
 

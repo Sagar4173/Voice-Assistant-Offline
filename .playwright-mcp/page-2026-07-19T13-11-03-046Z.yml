@@ -1,0 +1,83 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e2]:
+    - status [ref=e3]
+    - link "Skip to main content" [ref=e4] [cursor=pointer]:
+      - /url: "#main-content"
+    - generic [ref=e5]:
+      - heading "Keyboard Shortcuts" [level=2] [ref=e6]
+      - list [ref=e7]:
+        - listitem [ref=e8]: "Ctrl+R or Cmd+R: Start/Stop recording"
+        - listitem [ref=e9]: "Ctrl+S or Cmd+S: Stop current operation"
+        - listitem [ref=e10]: "Ctrl+H or Cmd+H: Show help"
+        - listitem [ref=e11]: "Escape: Cancel current operation"
+        - listitem [ref=e12]: "Tab: Navigate between controls"
+        - listitem [ref=e13]: "Enter/Space: Activate button"
+    - generic [ref=e15]:
+      - banner [ref=e16]:
+        - generic [ref=e22]:
+          - generic [ref=e33]:
+            - heading "VoiceAI" [level=1] [ref=e34]
+            - paragraph [ref=e35]: Premium Voice Assistant
+          - generic [ref=e36]:
+            - generic [ref=e128]: Online
+            - generic [ref=e37]: 18:41
+      - main [ref=e40]:
+        - generic [ref=e41]:
+          - heading "AI Voice Assistant" [level=1] [ref=e43]
+          - paragraph [ref=e45]: Experience the future of human-AI interaction with our advanced voice assistant.Privacy-focused, lightning-fast, and completely offline-capable.
+          - generic [ref=e46]:
+            - generic [ref=e47]: Privacy Protected
+            - generic [ref=e50]: AI Powered
+            - generic [ref=e54]: Offline Ready
+        - generic [ref=e58]:
+          - generic [ref=e136]:
+            - button "Start Voice Input" [ref=e140]
+            - status [ref=e145]:
+              - generic [ref=e146]: Tap to speak
+          - generic [ref=e67]:
+            - textbox "Or type a message here..." [ref=e68]
+            - button [disabled] [ref=e69]
+          - generic [ref=e72]:
+            - generic [ref=e73]:
+              - heading "Voice Recognition" [level=3] [ref=e78]
+              - paragraph [ref=e79]: Advanced speech-to-text processing with multiple fallback modes
+            - generic [ref=e80]:
+              - heading "AI Processing" [level=3] [ref=e90]
+              - paragraph [ref=e91]: Intelligent responses powered by advanced language models
+            - generic [ref=e92]:
+              - heading "Natural Speech" [level=3] [ref=e96]
+              - paragraph [ref=e97]: High-quality text-to-speech synthesis for natural conversations
+          - generic [ref=e98]:
+            - heading "How to Get Started" [level=3] [ref=e104]
+            - generic [ref=e105]:
+              - generic [ref=e106]:
+                - generic [ref=e107]: "1"
+                - heading "Click the Mic" [level=4] [ref=e108]
+                - paragraph [ref=e109]: Tap the large microphone button above to start voice input
+              - generic [ref=e110]:
+                - generic [ref=e111]: "2"
+                - heading "Speak Naturally" [level=4] [ref=e112]
+                - paragraph [ref=e113]: Ask questions or give commands in natural language
+              - generic [ref=e114]:
+                - generic [ref=e115]: "3"
+                - heading "Get Responses" [level=4] [ref=e116]
+                - paragraph [ref=e117]: Receive intelligent answers with optional voice playback
+      - generic [ref=e148]:
+        - generic [ref=e150]:
+          - heading "Getting Started" [level=2] [ref=e151]
+          - generic [ref=e152]: 1 of 5
+        - generic [ref=e156]:
+          - generic [ref=e160]:
+            - heading "Experience Premium Voice AI" [level=3] [ref=e161]
+            - paragraph [ref=e162]: Get started with our intelligent voice assistant that works seamlessly online and offline, with crystal-clear audio and smart error recovery.
+          - generic [ref=e163]:
+            - generic [ref=e164]: Privacy First
+            - generic [ref=e168]: Lightning Fast
+            - generic [ref=e172]: Works Offline
+            - generic [ref=e178]: Crystal Clear
+        - generic [ref=e184]:
+          - button "Skip Setup" [ref=e185]
+          - button "Next" [ref=e187]
+      - generic [ref=e191]: Online
+  - button "Open Next.js Dev Tools" [ref=e123] [cursor=pointer]
+  - alert [ref=e127]

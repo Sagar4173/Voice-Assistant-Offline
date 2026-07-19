@@ -47,9 +47,19 @@ async function loadModel(modelPath) {
       throw new Error("Transformers.js vendor file not found. Ensure /vendor/transformers.min.js exists for offline use.");
     }
 
-    const pipeline = (self.Transformers || TransformersModule)?.pipeline;
+    const Transformers = self.Transformers || TransformersModule;
+    const pipeline = Transformers?.pipeline;
     if (!pipeline) {
       throw new Error("Transformers.js failed to initialize");
+    }
+
+    // Point ONNX WASM backend to local vendor copy
+    const env = Transformers.env;
+    if (env?.backends?.onnx?.wasm) {
+      env.backends.onnx.wasm.wasmPaths = "/vendor/";
+    }
+    if (env) {
+      env.allowLocalModels = false;
     }
 
     generator = await pipeline("text2text-generation", modelPath, {
