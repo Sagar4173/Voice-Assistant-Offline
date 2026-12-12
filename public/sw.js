@@ -2,6 +2,27 @@
 const CACHE_NAME = "voice-assistant-v1.0.2";
 const STATIC_CACHE = `${CACHE_NAME}-static`;
 const DYNAMIC_CACHE = `${CACHE_NAME}-dynamic`;
+// Model weights and tokenizer files live in two independent caches, each keyed
+// by its own pinned model revision (models/manifest.json). Keying by revision
+// means an updated model can never be answered from weights cached for an older
+// revision. The two caches are separate, so installing, re-keying or removing
+// one model never deletes the other.
+// Keep these constants in sync with models/manifest.json — tests/serviceWorkerModels.test.mjs
+// and tests/serviceWorkerStt.test.mjs assert they agree.
+const MODEL_REVISION = "311454e8";
+const STT_MODEL_REVISION = "79fb389f";
+const MODEL_CACHE_PREFIX = "voice-assistant-models-";
+const STT_MODEL_CACHE_PREFIX = "voice-assistant-stt-models-";
+const MODEL_CACHE = `${MODEL_CACHE_PREFIX}${MODEL_REVISION}`;
+const STT_MODEL_CACHE = `${STT_MODEL_CACHE_PREFIX}${STT_MODEL_REVISION}`;
+const MODEL_CACHES = [MODEL_CACHE, STT_MODEL_CACHE];
+// A model request is routed to the cache of the model it belongs to, so one
+// model's files are never stored in, or answered from, another model's cache.
+const MODEL_ROOTS = [
+  { prefix: "/models/xenova/flan-t5-small/", cache: MODEL_CACHE },
+  { prefix: "/models/xenova/whisper-tiny.en/", cache: STT_MODEL_CACHE },
+];
+const FALLBACK_MODEL_CACHE = MODEL_CACHE;
 
 // Files to cache on install - ensure all critical files are included
 // NOTE: Do NOT hardcode _next/static paths — Turbopack generates hashed filenames.
@@ -26,8 +47,10 @@ const NO_CACHE_PATHS = [
 ];
 
 // Critical files that must be cached for offline functionality
-// NOTE: Model files (whisper-base.wasm, tts-model.bin) are placeholders.
-// The real Whisper model is downloaded by Transformers.js from HuggingFace.
+// Model weights are deliberately absent: they are installed into public/models/
+// by `npm run models:fetch` and cached on first read by modelCacheFirst. The
+// application never downloads weights on its own, and no model is required for
+// the app shell to start.
 const CRITICAL_FILES = [
   "/workers/stt-worker.js",
   "/workers/llm-worker.js",
@@ -110,12 +133,23 @@ self.addEventListener("activate", (event) => {
       try {
         const cacheNames = await caches.keys();
 
-        // Delete old caches
+        // Delete old caches, but keep anything still in use: the current
+        // versioned caches and both model caches for their pinned revisions
+        // (re-downloading ~93 MiB of text weights or ~41 MiB of speech weights
+        // after every service-worker update is unacceptable offline). A model
+        // cache for any other revision is a stale weight set and is retired
+        // here — and only that model's own cache, never the other model's.
+        const preserved = new Set([
+          CACHE_NAME,
+          STATIC_CACHE,
+          DYNAMIC_CACHE,
+          ...MODEL_CACHES,
+        ]);
         await Promise.all(
           cacheNames
             .filter(
               (name) =>
-                name.startsWith("voice-assistant-") && name !== CACHE_NAME,
+                name.startsWith("voice-assistant-") && !preserved.has(name),
             )
             .map((name) => {
               console.log(`Service Worker: Deleting old cache ${name}`);
@@ -141,6 +175,14 @@ self.addEventListener("fetch", (event) => {
 
   // Skip non-GET requests — pass them through to the network
   if (request.method !== "GET") {
+    // Model files are probed with HEAD before loading. Answer that probe from
+    // the model's own cache so an installed model is still found while offline,
+    // and answer "unavailable" (503) instead of throwing when the network is
+    // down, so the worker can tell "not installed" from "could not check".
+    if (request.method === "HEAD" && isModelAsset(url)) {
+      event.respondWith(modelProbe(request, modelCacheFor(url)));
+      return;
+    }
     event.respondWith(fetch(request));
     return;
   }
@@ -194,7 +236,10 @@ self.addEventListener("fetch", (event) => {
   }
 
   // Strategy selection based on file type
-  if (isStaticAsset(url)) {
+  if (isModelAsset(url)) {
+    // Installed model weights: the model's own long-lived cache, survives SW updates
+    event.respondWith(modelCacheFirst(request, modelCacheFor(url)));
+  } else if (isStaticAsset(url)) {
     // Cache first for static assets
     event.respondWith(cacheFirst(request));
   } else if (isWasmOrModel(url)) {
@@ -234,6 +279,55 @@ async function cacheFirst(request) {
     }
 
     throw error;
+  }
+}
+
+// Which model cache a /models/ request belongs to. Unknown model paths fall
+// back to the text-model cache so an unrouted model still gets one durable home
+// rather than the app-shell cache.
+function modelCacheFor(url) {
+  const pathname = url.pathname.toLowerCase();
+  const root = MODEL_ROOTS.find((entry) => pathname.startsWith(entry.prefix));
+  return root ? root.cache : FALLBACK_MODEL_CACHE;
+}
+
+// Model cache first - installed ONNX/tokenizer files, kept in their model's own
+// cache so they survive service-worker activation and ordinary cache clearing.
+async function modelCacheFirst(request, cacheName) {
+  const cache = await caches.open(cacheName || FALLBACK_MODEL_CACHE);
+  const cached = await cache.match(request);
+  if (cached) {
+    return cached;
+  }
+
+  const response = await fetch(request);
+  // A missing model file must not be cached: run models:fetch to install it.
+  if (response.status === 200 && response.type === "basic") {
+    cache.put(request, response.clone());
+  }
+  return response;
+}
+
+// Model probe - answers a HEAD existence check for a model file without ever
+// downloading it. A cached copy answers 200 (with its byte length, so the worker
+// can spot a truncated file); otherwise the network decides, with 503 (not 404)
+// meaning "could not check" so the worker never mistakes a transient failure for
+// a missing installation.
+async function modelProbe(request, cacheName) {
+  const cache = await caches.open(cacheName || FALLBACK_MODEL_CACHE);
+  // Cache matching ignores the method, so a cached GET answers a HEAD probe.
+  const cached = await cache.match(request, { ignoreMethod: true });
+  if (cached) {
+    const headers = { "X-Model-Probe": "cache" };
+    const length = cached.headers && cached.headers.get("Content-Length");
+    if (length) headers["Content-Length"] = length;
+    return new Response(null, { status: 200, headers });
+  }
+
+  try {
+    return await fetch(request);
+  } catch {
+    return new Response(null, { status: 503, statusText: "Model probe unavailable" });
   }
 }
 
@@ -290,11 +384,17 @@ function isStaticAsset(url) {
   );
 }
 
+// Installed model files (ONNX weights, tokenizer, config) served from /models/.
+// They get their own long-lived cache instead of the everyday static cache.
+function isModelAsset(url) {
+  return url.pathname.startsWith("/models/");
+}
+
 function isWasmOrModel(url) {
   return (
     url.pathname.endsWith(".wasm") ||
     url.pathname.endsWith(".bin") ||
-    url.pathname.includes("/models/") ||
+    isModelAsset(url) ||
     url.pathname.includes("/workers/")
   );
 }
@@ -357,9 +457,11 @@ self.addEventListener("message", (event) => {
       break;
 
     case "CLEAR_CACHE":
-      clearAllCaches().then(() => {
-        event.ports[0].postMessage({ success: true });
-      });
+      event.waitUntil(
+        clearAllCaches(payload?.includeModels === true).then(() => {
+          event.ports[0].postMessage({ success: true });
+        }),
+      );
       break;
 
     default:
@@ -367,9 +469,14 @@ self.addEventListener("message", (event) => {
   }
 });
 
-async function clearAllCaches() {
+// Ordinary cache clearing keeps both installed models by default; pass
+// includeModels to drop the weights too (they must then be re-installed).
+async function clearAllCaches(includeModels = false) {
+  const preserved = new Set(includeModels ? [] : MODEL_CACHES);
   const cacheNames = await caches.keys();
-  await Promise.all(cacheNames.map((name) => caches.delete(name)));
+  await Promise.all(
+    cacheNames.filter((name) => !preserved.has(name)).map((name) => caches.delete(name)),
+  );
 }
 
 // Error handler

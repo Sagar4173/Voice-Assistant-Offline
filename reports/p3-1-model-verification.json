@@ -1,0 +1,68 @@
+{
+  "generatedAt": "2026-12-12T05:45:50.985Z",
+  "manifestVersion": 1,
+  "transformersVersion": "2.17.2",
+  "tier": {
+    "tier": "lite",
+    "modelId": "Xenova/flan-t5-small",
+    "revision": "311454e83bc784267fd7eef5940ee854144abbec",
+    "quantization": "int8 dynamic (ONNX `_quantized`)",
+    "expectedBytes": 97524650
+  },
+  "gate": {
+    "name": "lite-model-installed-and-verified",
+    "criteria": "every manifest file present, exact byte size, matching SHA-256",
+    "passed": false,
+    "failures": [
+      "missing: config.json",
+      "missing: generation_config.json",
+      "missing: tokenizer.json",
+      "missing: tokenizer_config.json",
+      "missing: onnx/encoder_model_quantized.onnx",
+      "missing: onnx/decoder_model_merged_quantized.onnx"
+    ]
+  },
+  "files": [
+    {
+      "path": "config.json",
+      "status": "missing",
+      "bytes": 0,
+      "expectedBytes": 1532
+    },
+    {
+      "path": "generation_config.json",
+      "status": "missing",
+      "bytes": 0,
+      "expectedBytes": 147
+    },
+    {
+      "path": "tokenizer.json",
+      "status": "missing",
+      "bytes": 0,
+      "expectedBytes": 2422164
+    },
+    {
+      "path": "tokenizer_config.json",
+      "status": "missing",
+      "bytes": 0,
+      "expectedBytes": 2349
+    },
+    {
+      "path": "onnx/encoder_model_quantized.onnx",
+      "status": "missing",
+      "bytes": 0,
+      "expectedBytes": 35759127
+    },
+    {
+      "path": "onnx/decoder_model_merged_quantized.onnx",
+      "status": "missing",
+      "bytes": 0,
+      "expectedBytes": 59339331
+    }
+  ],
+  "environment": {
+    "node": "v26.14.0",
+    "platform": "win32",
+    "arch": "x64"
+  }
+}

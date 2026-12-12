@@ -69,6 +69,14 @@ export class WebSpeechSTT {
 
     this.recognition.onend = () => {
       this.isListening = false;
+      // If the session ends without a result (silence, or a stop() before the
+      // engine finalised), reject instead of leaving the promise pending.
+      if (this.currentReject) {
+        const reject = this.currentReject;
+        this.currentReject = null;
+        this.currentResolve = null;
+        reject(new Error("No speech detected"));
+      }
     };
   }
 

@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>P1 verification audit — Voice-Assistant-Offline</title>
+<style>
+  :root {
+    --ink: #14171c;
+    --muted: #5b6472;
+    --line: #dfe3e9;
+    --accent: #1f4ed8;
+    --bad: #b42318;
+    --ok: #0f7b4f;
+    --bg-soft: #f6f7f9;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #eef0f4;
+    color: var(--ink);
+    font: 15px/1.55 "Segoe UI", -apple-system, Roboto, Arial, sans-serif;
+  }
+  .page {
+    max-width: 820px;
+    margin: 24px auto;
+    background: #fff;
+    padding: 48px 56px 56px;
+    box-shadow: 0 2px 18px rgba(0,0,0,.08);
+  }
+  header { border-bottom: 3px solid var(--ink); padding-bottom: 18px; margin-bottom: 26px; }
+  .kicker { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--accent); font-weight: 700; }
+  h1 { font-size: 27px; line-height: 1.2; margin: 8px 0 6px; }
+  .meta { color: var(--muted); font-size: 13px; }
+  h2 { font-size: 18px; margin: 34px 0 10px; padding-top: 6px; border-top: 1px solid var(--line); }
+  h2:first-of-type { border-top: 0; }
+  h3 { font-size: 15px; margin: 20px 0 6px; }
+  p { margin: 0 0 12px; }
+  ul, ol { margin: 0 0 14px; padding-left: 20px; }
+  li { margin-bottom: 6px; }
+  code, .mono { font-family: "Cascadia Mono", Consolas, monospace; font-size: 12.5px; background: var(--bg-soft); padding: 1px 4px; border-radius: 3px; }
+  table { width: 100%; border-collapse: collapse; margin: 10px 0 18px; font-size: 13.5px; }
+  th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { background: var(--bg-soft); font-size: 12px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
+  .verdict {
+    display: flex; gap: 18px; align-items: flex-start;
+    background: var(--bg-soft); border-left: 4px solid var(--accent);
+    padding: 16px 18px; margin: 18px 0 4px;
+  }
+  .verdict strong { display: block; font-size: 14px; }
+  .pill { display: inline-block; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; padding: 2px 8px; border-radius: 999px; }
+  .pill.pass { color: var(--ok); background: #e6f4ec; }
+  .pill.fail { color: var(--bad); background: #fdecea; }
+  .pill.warn { color: #8a5a00; background: #fdf3e2; }
+  .finding { break-inside: avoid; border: 1px solid var(--line); border-radius: 6px; padding: 14px 16px; margin-bottom: 12px; }
+  .finding h3 { margin: 0 0 6px; }
+  .finding .where { color: var(--muted); font-size: 12.5px; margin-bottom: 6px; }
+  footer { margin-top: 34px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+  @media (max-width: 640px) {
+    .page { margin: 0; padding: 24px 20px 32px; }
+    h1 { font-size: 22px; }
+    h2 { font-size: 16px; }
+    th, td { padding: 6px 8px; font-size: 13px; }
+    .verdict { flex-direction: column; gap: 8px; }
+  }
+  @media print {
+    body { background: #fff; }
+    .page { box-shadow: none; margin: 0; max-width: none; padding: 0; }
+    @page { size: A4; margin: 18mm 16mm; }
+    h2 { break-after: avoid; }
+    table, .finding { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+<header>
+  <div class="kicker">Independent verification · Phase P1</div>
+  <h1>API security &amp; backend architecture — verification audit</h1>
+  <div class="meta">Voice-Assistant-Offline · 12 December 2026 · audit of the P1 diff, the automated test suite, and the F1–F6 remediation pass</div>
+</header>
+
+<div class="verdict">
+  <div>
+    <strong>Verdict: P1 is complete, pending your review.</strong>
+    Both chat routes use the shared validation, origin, rate-limit and error layer, the SSE contract is unchanged, and all six findings from the first audit (F1–F6) are resolved with tests. Nothing is committed or deployed.
+  </div>
+</div>
+
+<h2>1. Checks run</h2>
+<table>
+  <thead><tr><th>Check</th><th>Result</th></tr></thead>
+  <tbody>
+    <tr><td><code>npm test</code> (8 files: 7 suites + helpers)</td><td><span class="pill pass">114 pass</span> 0 fail</td></tr>
+    <tr><td><code>npm run type-check</code></td><td><span class="pill pass">pass</span> exit 0</td></tr>
+    <tr><td><code>npm run lint</code></td><td><span class="pill pass">0 errors</span> 11 warnings, all in pre-existing files</td></tr>
+    <tr><td><code>npm run build</code></td><td><span class="pill pass">pass</span></td></tr>
+    <tr><td><code>npm audit --omit=dev</code></td><td><span class="pill pass">0 vulnerabilities</span></td></tr>
+    <tr><td><code>npm audit</code> (full)</td><td><span class="pill pass">0 vulnerabilities</span></td></tr>
+  </tbody>
+</table>
+
+<p>The production build runs here because <code>next.config.js</code> sets <code>experimental.workerThreads: true</code>; without it the sandbox kills Next's <code>fork</code> for page-data collection with <code>spawn EPERM</code>. The build lists <code>/</code>, <code>/404</code>, <code>/api/chat</code>, <code>/api/chat-stream</code> and <code>/api/health</code>.</p>
+
+<h2>2. What is verified as correct</h2>
+<ul>
+  <li><strong>Shared layer in use.</strong> <code>pages/api/chat.ts</code> and <code>pages/api/chat-stream.ts</code> import the same <code>lib/api/</code> modules for errors, validation, origin, identity and rate limiting.</li>
+  <li><strong>One rate-limit budget.</strong> Both use the key <code>chat:&lt;client&gt;</code>; a request on either route decrements the same window, concurrency and daily counters (proved by test).</li>
+  <li><strong>Limits cannot trigger the local LLM fallback.</strong> A 429 is excluded by <code>utils/streamFailure.ts</code> and surfaces to the user; only a request that provably did no billable upstream work may retry.</li>
+  <li><strong>Error scrubbing.</strong> Gemini statuses map to fixed client messages; upstream text (keys, project ids, stack traces) stays in the server log. Health never echoes upstream errors.</li>
+  <li><strong>SSE contract unchanged.</strong> Frames remain <code>{text}</code>, <code>{done:true}</code> or <code>{error, errorCode, requestId}</code>, which <code>utils/sendStreamingMessage.ts</code> parses as before.</li>
+  <li><strong>Concurrency release.</strong> Every route releases its slot in <code>finally</code>, including validation errors, throws, timeouts and client aborts.</li>
+  <li><strong>Your WIP untouched.</strong> The seven pre-existing modified files (<code>components/SmartVoiceInput.tsx</code>, <code>components/SettingsPanel.tsx</code>, <code>hooks/useVoiceRecording.ts</code>, <code>hooks/useWebWorkers.ts</code>, <code>utils/webSpeechSTT.ts</code>, <code>public/workers/stt-worker.js</code>, <code>styles/globals.css</code>) still carry their 11 December 23:18–23:21 and 19 July modification times; every P1 file is dated 12 December 09:xx.</li>
+</ul>
+
+<h2>3. Findings from the first audit — resolved</h2>
+
+<div class="finding">
+  <h3>F1 — No upstream timeout or cancellation <span class="pill pass">fixed</span></h3>
+  <div class="where"><code>lib/api/gemini.ts</code> (<code>createUpstreamGuard</code>), <code>lib/api/request.ts</code>, both chat routes</div>
+  <p>Each upstream call now runs under an <code>AbortController</code> that fires on an overall deadline (<code>GEMINI_TIMEOUT_MS</code>, default 30 s), and streaming adds a per-chunk idle deadline (<code>GEMINI_STREAM_IDLE_TIMEOUT_MS</code>, 20 s) plus client-disconnect tracking. <code>timedOut()</code> and <code>cancelled()</code> keep the two apart, so a timeout is reported as <code>UPSTREAM_TIMEOUT</code> while a disconnect ends the stream quietly. An abort cancels the upstream body, releases the concurrency slot in <code>finally</code>, and never retries.</p>
+</div>
+
+<div class="finding">
+  <h3>F2 — Empty answer cost two Gemini calls <span class="pill pass">fixed</span></h3>
+  <div class="where"><code>utils/streamFailure.ts</code> (new), <code>utils/sendStreamingMessage.ts</code>, <code>pages/index.tsx</code></div>
+  <p>The client decision moved into a pure function, <code>classifyStreamFailure</code>, with one rule: a second, non-streaming request is allowed only when the first attempt provably did no billable upstream work (a network error before the request landed). Empty answers, timeouts, 429s and aborts are <em>not</em> retryable; partial text is kept and shown instead of re-asking the model.</p>
+</div>
+
+<div class="finding">
+  <h3>F3 — Health route skipped the shared envelope <span class="pill pass">fixed</span></h3>
+  <div class="where"><code>pages/api/health.ts</code></div>
+  <p>The route now issues a <code>requestId</code>, sets <code>X-Request-Id</code>, and returns 405/429/503 through <code>sendError</code> with the same <code>error</code>, <code>message</code>, numeric <code>code</code>, <code>errorCode</code> and <code>retryAfter</code> fields as the chat routes. The billable <code>?test=gemini</code> probe is throttled on the shared per-client bucket, no secret or upstream error text is returned, and a rejected probe does not refund quota because admission already reached the model.</p>
+</div>
+
+<div class="finding">
+  <h3>F4 — Rejected requests consumed quota <span class="pill pass">fixed</span></h3>
+  <div class="where"><code>lib/api/rateLimit.ts</code> (<code>refundDay</code>), both chat routes</div>
+  <p>Quota policy is now explicit in the module header and enforced: admission charges a window hit, a daily unit and an in-flight slot before the body is read (so the endpoints cannot be probed for free); malformed JSON, an oversized body, failed validation or a missing API key refund the daily unit while keeping the window hit; a denied request is charged nothing; a request that reached Gemini keeps its charge even if the client later aborts. Both chat routes share one bucket key, so alternating between them cannot multiply the allowance.</p>
+</div>
+
+<div class="finding">
+  <h3>F5 — Vendored Transformers.js <span class="pill warn">risk documented, remediation deferred</span></h3>
+  <div class="where"><code>README.md</code> § “Vendored Transformers.js”, <code>public/vendor/transformers.min.js</code></div>
+  <p>The bundle is recorded as <code>@xenova/transformers</code> 2.17.2 with <code>onnxruntime-web</code> 1.14.0, 897,938 bytes, SHA-256 <code>bcf7cf30…ff812</code>, served only from this origin and pinned by hash. The residual risk is stated plainly: no advisory exists and <code>npm audit</code> cannot see the file, the runtime is unmaintained, and Whisper weights are still fetched remotely on first use. The separate remediation task (rebuild on <code>@huggingface/transformers</code> v3 with <code>allowRemoteModels: false</code> and local weights) is written down and explicitly out of P1 scope.</p>
+</div>
+
+<div class="finding">
+  <h3>F6 — Style defect <span class="pill pass">fixed</span></h3>
+  <div class="where"><code>pages/api/chat-stream.ts</code></div>
+  <p>No statement pairs remain on one line anywhere in the API layer; the stream route was rewritten during F1/F2.</p>
+</div>
+
+<h2>4. The test suite</h2>
+<p>Node's built-in runner only — no new dependencies. <code>npm test</code> compiles <code>lib/api</code> and <code>pages/api</code> with the repository's own TypeScript into a gitignored <code>.test-build/</code>, then runs the suite in one process, so the tests drive the real handlers with a stubbed Gemini <code>fetch</code>.</p>
+<table>
+  <thead><tr><th>File</th><th>Covers</th></tr></thead>
+  <tbody>
+    <tr><td><code>tests/validate.test.mjs</code></td><td>Body shape, unknown fields, blank message, 4 000-character boundary, emoji counting, history count/entry/size limits</td></tr>
+    <tr><td><code>tests/errors.test.mjs</code></td><td>Envelope fields, numeric code mirroring status, <code>retryAfter</code>, headers, no invented upstream detail</td></tr>
+    <tr><td><code>tests/rateLimit.test.mjs</code></td><td>Sliding window, per-key isolation, concurrency deny and release, daily quota, UTC reset, refund-on-reject, env parsing</td></tr>
+    <tr><td><code>tests/request.test.mjs</code></td><td>Origin policy and its production rules, client IP resolution and trusted-proxy walking, content type, byte ceiling, malformed bodies</td></tr>
+    <tr><td><code>tests/gemini.test.mjs</code></td><td>Model configuration, prompt/contents build, text extraction, status mapping with scrubbing, key in header not URL, fallback rules, timeout/abort guard</td></tr>
+    <tr><td><code>tests/streamFailure.test.mjs</code></td><td>Retry policy: empty answer, timeout, 429, abort and partial text are not retried; a pre-flight network failure is; messages stay safe</td></tr>
+    <tr><td><code>tests/endpoints.test.mjs</code></td><td>Both routes end to end: status codes, happy path, scrubbing, empty answers, SSE frames, shared budget, quota refund, daily quota, health envelope and probe throttle</td></tr>
+  </tbody>
+</table>
+
+<h2>5. What is still open</h2>
+<ul>
+  <li><strong>Vendored runtime.</strong> F5 is documented, not removed; the rebuild task above is the only real fix.</li>
+  <li><strong>In-memory limiting.</strong> Per-instance by design; durable limits need a shared store or platform rules (documented in <code>lib/api/rateLimit.ts</code>).</li>
+  <li><strong>Authentication.</strong> Same-origin checks are CSRF protection for browsers, never user authentication; a public deployment still needs a real auth layer in front of these routes.</li>
+  <li><strong>Browser pass.</strong> Not visually verified — no browser tool in this session; the UI changes reviewed here are the client retry path only.</li>
+</ul>
+
+<footer>
+  Generated from the source tree and the checks above. Findings cite paths relative to the repository root. Nothing was committed, pushed or deployed.
+</footer>
+
+</div>
+</body>
+</html>

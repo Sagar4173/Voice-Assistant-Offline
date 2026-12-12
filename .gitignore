@@ -5,6 +5,7 @@ node_modules/
 
 # Testing
 /coverage
+/.test-build/
 
 # Next.js
 /.next/
@@ -17,6 +18,19 @@ node_modules/
 .DS_Store
 *.tsbuildinfo
 next-env.d.ts
+
+# Local model weights — installed with `npm run models:fetch`, never committed.
+# Includes nested ONNX directories, e.g. public/models/Xenova/flan-t5-small/onnx/.
+public/models/**/*.onnx
+public/models/**/*.onnx_data
+public/models/**/*.part
+public/models/**/*.bin
+public/models/**/*.wasm
+public/models/**/*.model
+public/models/**/tokenizer.json
+public/models/**/vocab.json
+public/models/**/merges.txt
+public/models/**/special_tokens_map.json
 
 # Debug
 npm-debug.log*
@@ -46,9 +60,11 @@ yarn-error.log*
 Thumbs.db
 
 # Model files (too large for git)
-public/models/*.wasm
-public/models/*.bin
-public/models/*.onnx
+# `npm run models:fetch` writes weights, ONNX graphs, tokenizer/config JSON and
+# `*.part` downloads into public/models/. None of it is committed — only the
+# pinned manifest at models/manifest.json stays tracked.
+public/models/*
+!public/models/.gitkeep
 
 # Logs
 logs

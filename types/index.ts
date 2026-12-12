@@ -107,7 +107,22 @@ export interface WorkerStatus {
   stt: "idle" | "initializing" | "loading" | "ready" | "error" | "fallback";
 }
 
-export type LLMWorkerStatus = "idle" | "initializing" | "loading" | "ready" | "error";
+export type LLMWorkerStatus =
+  | "idle"
+  | "initializing"
+  | "loading"
+  | "ready"
+  | "error"
+  | "not-installed"
+  | "corrupt";
+
+/** Error codes the LLM worker reports; `not-installed` and `corrupt` map from these. */
+export type LocalLLMErrorCode =
+  | "MODEL_NOT_INSTALLED"
+  | "MODEL_CORRUPT"
+  | "MODEL_LOAD_FAILED"
+  | "MODEL_NOT_LOADED"
+  | "MODEL_PROBE_FAILED";
 
 export interface LLMWorkerMessage extends WorkerMessage {
   type: "INITIALIZE" | "GENERATE" | "GET_STATUS" | "RESULT" | "ERROR" | "LOAD_STATUS" | "INITIALIZED" | "WORKER_READY" | "STATUS";
@@ -122,6 +137,8 @@ export interface LLMWorkerMessage extends WorkerMessage {
     error?: string;
     isLoaded?: boolean;
     isLoading?: boolean;
+    tier?: string;
+    code?: string;
   };
 }
 

@@ -60,7 +60,7 @@ export default function OfflineIndicator({
             ) : (
               <WifiOff className="w-3 h-3" />
             )}
-            <span>{status.isOnline ? "Online" : "Offline"}</span>
+            <span>{status.isOnline ? "Network: online" : "Network: offline"}</span>
           </div>
 
           {hasQueuedOperations && (

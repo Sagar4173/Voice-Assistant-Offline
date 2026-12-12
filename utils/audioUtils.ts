@@ -47,6 +47,65 @@ export function resampleAudio(
 }
 
 /**
+ * Whisper's feature extractor windows a fixed 480000-sample (30 s) window and
+ * never resamples, so everything handed to it must already be 16 kHz.
+ */
+export const WHISPER_SAMPLE_RATE = 16000;
+
+export function toWhisperSampleRate(
+  audioData: Float32Array,
+  sampleRate: number
+): { audioData: Float32Array; sampleRate: number } {
+  if (!sampleRate || sampleRate <= 0 || sampleRate === WHISPER_SAMPLE_RATE) {
+    return { audioData, sampleRate: WHISPER_SAMPLE_RATE };
+  }
+
+  return {
+    audioData: resampleAudio(audioData, sampleRate, WHISPER_SAMPLE_RATE),
+    sampleRate: WHISPER_SAMPLE_RATE,
+  };
+}
+
+/** Peak amplitude below which a capture is room noise, not speech. */
+export const SPEECH_PEAK_FLOOR = 0.02;
+/** Highest boost applied to a quiet-but-audible capture. */
+export const MAX_CAPTURE_GAIN = 8;
+
+export interface PreparedCapture {
+  audio: Float32Array;
+  peak: number;
+  gain: number;
+}
+
+/**
+ * Peak-normalise a capture for Whisper without inventing signal.
+ *
+ * A near-silent take is returned untouched: amplifying dither to 0.5 only hands
+ * the model loud noise, which it answers with an empty or invented transcript.
+ */
+export function prepareCaptureForWhisper(
+  audioData: Float32Array,
+): PreparedCapture {
+  let peak = 0;
+  for (let i = 0; i < audioData.length; i++) {
+    const abs = Math.abs(audioData[i]);
+    if (abs > peak) peak = abs;
+  }
+
+  if (peak < SPEECH_PEAK_FLOOR || peak >= 0.4) {
+    return { audio: audioData, peak, gain: 1 };
+  }
+
+  const gain = Math.min(0.5 / peak, MAX_CAPTURE_GAIN);
+  const audio = new Float32Array(audioData.length);
+  for (let i = 0; i < audioData.length; i++) {
+    audio[i] = audioData[i] * gain;
+  }
+
+  return { audio, peak, gain };
+}
+
+/**
  * Apply basic noise reduction to audio data
  */
 export function applyNoiseReduction(audioData: Float32Array, threshold = 0.01): Float32Array {

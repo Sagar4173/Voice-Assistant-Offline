@@ -79,7 +79,7 @@ export default function EnhancedHeader({
                         isOnline ? "text-neon-green" : "text-red-400"
                       }`}
                     >
-                      {isOnline ? "Online" : "Offline"}
+                      {isOnline ? "Network online" : "Network offline"}
                     </span>
                   </div>
                 </div>

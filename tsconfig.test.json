@@ -1,0 +1,42 @@
+{
+  "compilerOptions": {
+    "target": "es2022",
+    "lib": ["dom", "dom.iterable", "esnext"],
+    "module": "commonjs",
+    "moduleResolution": "node",
+    "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "noEmit": false,
+    "outDir": ".test-build",
+    "rootDir": ".",
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./*"]
+    },
+    "types": ["node"]
+  },
+  "include": [
+    "hooks/useVoiceRecording.ts",
+    "hooks/useUserPreferences.ts",
+    "hooks/useWebWorkers.ts",
+    "lib/api/**/*.ts",
+    "pages/api/**/*.ts",
+    "utils/audioUtils.ts",
+    "utils/llmClient.ts",
+    "utils/modelStorage.ts",
+    "utils/recordingSession.ts",
+    "utils/sttMessages.ts",
+    "utils/sttModel.ts",
+    "utils/sttReadiness.ts",
+    "utils/sttStatus.ts",
+    "utils/transcriptReview.ts",
+    "utils/vadMonitor.ts",
+    "utils/streamFailure.ts",
+    "utils/sendStreamingMessage.ts",
+    "utils/streamTimings.ts",
+    "utils/webSpeechPolicy.ts",
+    "utils/webSpeechSTT.ts",
+    "utils/workerHelpers.ts"
+  ]
+}

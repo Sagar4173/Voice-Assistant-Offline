@@ -1,11 +1,20 @@
 import { useState, useRef, useCallback, useEffect } from "react";
-import { RecordingState, AudioConfig, AudioChunk } from "@/types";
-import { getAudioConfig, calculateAudioLevel } from "@/utils/audioUtils";
-import { performanceTracker } from "@/utils/performanceTracker";
+import type { RecordingState, AudioConfig, AudioChunk } from "../types";
+import { getAudioConfig } from "../utils/audioUtils";
+import type { SilentCaptureReason } from "../utils/sttMessages";
+import { performanceTracker } from "../utils/performanceTracker";
+import {
+  createVadMonitor,
+  VAD_SILENCE_TIMEOUT_MS,
+  type LevelReading,
+  type VadMonitor,
+} from "../utils/vadMonitor";
 
 interface UseVoiceRecordingOptions {
   onAudioChunk?: (chunk: AudioChunk) => void;
   onRecordingComplete?: (audioData: Float32Array, sampleRate: number) => void;
+  /** Called instead of onRecordingComplete when the capture held no signal. */
+  onSilentCapture?: (reason: SilentCaptureReason) => void;
   onError?: (error: Error) => void;
   maxDuration?: number; // in milliseconds
   chunkSize?: number; // in samples
@@ -15,6 +24,7 @@ interface UseVoiceRecordingOptions {
 export function useVoiceRecording({
   onAudioChunk,
   onRecordingComplete,
+  onSilentCapture,
   onError,
   maxDuration = 300000, // 5 minutes default
   chunkSize = 4096,
@@ -37,16 +47,17 @@ export function useVoiceRecording({
   const audioDataRef = useRef<Float32Array[]>([]);
   const recordedBlobsRef = useRef<Blob[]>([]);
   const startTimeRef = useRef<number>(0);
-  const animationFrameRef = useRef<number>(0);
-  const timeDomainDataRef = useRef<Uint8Array>(new Uint8Array(0));
-  const audioLevelRef = useRef(0);
+  const timeDomainDataRef = useRef<Uint8Array<ArrayBuffer>>(
+    new Uint8Array(new ArrayBuffer(0)),
+  );
   const isRecordingRef = useRef(false);
   const lastAudioLevelUpdateRef = useRef(0);
   const durationIntervalRef = useRef<NodeJS.Timeout | null>(null);
-  const silenceTimerRef = useRef<number>(0);
+  const vadMonitorRef = useRef<VadMonitor | null>(null);
+  const spokeRef = useRef(false);
   const vadThresholdRef = useRef(vadThreshold);
+  const trackMutedRef = useRef(false);
   const stopRecordingRef = useRef<() => void>(() => {});
-  const SILENCE_TIMEOUT = 800;
 
   // Keep refs in sync
   vadThresholdRef.current = vadThreshold;
@@ -68,48 +79,59 @@ export function useVoiceRecording({
     checkSupport();
   }, []);
 
-  // Update audio level visualization and VAD (throttled to ~15fps for React state)
-  const updateAudioLevel = useCallback(() => {
-    if (!analyserRef.current || !isRecordingRef.current) return;
+  // One measurement per VAD frame. A context that is not running reports zeros,
+  // so its readings are unknown (null) rather than silence.
+  const readAudioLevel = useCallback((context: AudioContext): LevelReading => {
+    if (context.state !== "running") return null;
+
+    const analyser = analyserRef.current;
+    if (!analyser) return null;
 
     let dataArray = timeDomainDataRef.current;
-    if (dataArray.length !== analyserRef.current.frequencyBinCount) {
-      dataArray = new Uint8Array(analyserRef.current.frequencyBinCount);
+    if (dataArray.length !== analyser.frequencyBinCount) {
+      dataArray = new Uint8Array(new ArrayBuffer(analyser.frequencyBinCount));
       timeDomainDataRef.current = dataArray;
     }
-    const td = new Uint8Array(dataArray.length);
-    analyserRef.current.getByteTimeDomainData(td);
-    for (let i = 0; i < td.length; i++) dataArray[i] = td[i];
+
+    try {
+      analyser.getByteTimeDomainData(dataArray);
+    } catch {
+      // A closed or detached analyser has no trustworthy measurement.
+      return null;
+    }
 
     let sum = 0;
     for (let i = 0; i < dataArray.length; i++) {
       const value = (dataArray[i] - 128) / 128;
       sum += value * value;
     }
-    const rms = Math.sqrt(sum / dataArray.length);
-    audioLevelRef.current = rms;
+    return Math.sqrt(sum / dataArray.length);
+  }, []);
+
+  const handleAudioLevel = useCallback((rms: LevelReading) => {
+    if (rms === null) return;
+
+    if (rms >= vadThresholdRef.current) {
+      spokeRef.current = true;
+    }
 
     const now = Date.now();
     if (now - lastAudioLevelUpdateRef.current > 66) {
       lastAudioLevelUpdateRef.current = now;
-      setRecordingState((prev) => ({ ...prev, audioLevel: rms }));
+      setRecordingState((prev) =>
+        prev.audioLevel === rms ? prev : { ...prev, audioLevel: rms },
+      );
     }
+  }, []);
 
-    if (rms < vadThresholdRef.current) {
-      if (silenceTimerRef.current === 0) {
-        silenceTimerRef.current = Date.now();
-      } else if (Date.now() - silenceTimerRef.current > SILENCE_TIMEOUT) {
-        silenceTimerRef.current = 0;
-        stopRecordingRef.current();
-        return;
-      }
-    } else {
-      silenceTimerRef.current = 0;
+  // The trailing-silence timer only arms once speech has been detected: quiet
+  // before the user starts talking restarts the monitor instead of stopping.
+  const handleSilence = useCallback(() => {
+    if (!spokeRef.current) {
+      vadMonitorRef.current?.start();
+      return;
     }
-
-    if (isRecordingRef.current) {
-      animationFrameRef.current = requestAnimationFrame(updateAudioLevel);
-    }
+    stopRecordingRef.current();
   }, []);
 
   // Start recording
@@ -133,7 +155,7 @@ export function useVoiceRecording({
           sampleRate: { ideal: 16000 },
           channelCount: { ideal: 1 },
           echoCancellation: true,
-          noiseSuppression: true,
+          noiseSuppression: false,
           autoGainControl: true,
         },
       });
@@ -164,12 +186,30 @@ export function useVoiceRecording({
         );
       }
 
+      trackMutedRef.current = firstTrack.muted;
+      firstTrack.onmute = () => {
+        trackMutedRef.current = true;
+        console.warn("Microphone track was muted during recording");
+      };
+      firstTrack.onunmute = () => {
+        trackMutedRef.current = false;
+      };
+
       streamRef.current = stream;
 
       // Set up audio context for real-time analysis
       const AudioCtx = AudioContext || (window as any).webkitAudioContext;
       const audioContext = new AudioCtx();
       audioContextRef.current = audioContext;
+
+      // A suspended context silences the analyser; resume it before measuring.
+      if (audioContext.state === "suspended") {
+        try {
+          await audioContext.resume();
+        } catch {
+          // Measurements stay unknown (null) while the context is suspended.
+        }
+      }
 
       const source = audioContext.createMediaStreamSource(stream);
       const analyser = audioContext.createAnalyser();
@@ -257,15 +297,17 @@ export function useVoiceRecording({
         // Snapshot the blobs before any cleanup can clear them
         const blobs = [...recordedBlobsRef.current];
         const ctx = audioContextRef.current;
+        // Read mute state before the cleanup below stops and drops the stream.
+        const capturedTrack = streamRef.current?.getAudioTracks()[0];
+        const wasMuted =
+          Boolean(capturedTrack?.muted) || trackMutedRef.current;
 
         // Now clean up resources (stream, refs, state) — safe because we
         // already captured blobs and audioContext above.
+        vadMonitorRef.current?.stop();
         if (streamRef.current) {
           streamRef.current.getTracks().forEach((track) => track.stop());
           streamRef.current = null;
-        }
-        if (animationFrameRef.current) {
-          cancelAnimationFrame(animationFrameRef.current);
         }
         if (durationIntervalRef.current) {
           clearInterval(durationIntervalRef.current);
@@ -275,14 +317,14 @@ export function useVoiceRecording({
         mediaRecorderRef.current = null;
         recordedBlobsRef.current = [];
         isRecordingRef.current = false;
+        spokeRef.current = false;
 
-      setRecordingState({
+        setRecordingState({
           isRecording: false,
           isPaused: false,
           duration: 0,
           audioLevel: 0,
         });
-        silenceTimerRef.current = 0;
 
         try {
           console.log("Processing recorded audio, total chunks:", blobs.length);
@@ -300,6 +342,13 @@ export function useVoiceRecording({
 
           console.log("Combined blob size:", combinedBlob.size, "bytes");
 
+          // Reject tiny blobs (WebM header only, no real audio content)
+          if (combinedBlob.size < 1000) {
+            console.warn("Audio blob too small, likely no audio captured");
+            onRecordingComplete?.(new Float32Array(0), 0);
+            return;
+          }
+
           // Use a dedicated AudioContext for decoding instead of reusing the
           // recording ctx — a suspended-then-resumed context can produce
           // corrupted (near-silent) AudioBuffer data after decodeAudioData.
@@ -314,46 +363,24 @@ export function useVoiceRecording({
           const audioBuffer = await decodeCtx.decodeAudioData(arrayBuffer);
           const channelData = audioBuffer.getChannelData(0);
 
+          const hasSignal = channelData.some((sample) => Math.abs(sample) > 0.001);
+
           console.log("Decoded audio:", {
             sampleRate: audioBuffer.sampleRate,
             duration: audioBuffer.duration,
             length: channelData.length,
-            hasAudio: channelData.some((sample) => Math.abs(sample) > 0.001),
+            hasAudio: hasSignal,
           });
 
-          // Resample to 16 kHz using OfflineAudioContext — the browser's
-          // built-in high-quality sinc resampler. Transformers.js v2.17.2's
-          // ASR pipeline does NOT forward the `sampling_rate` option to its
-          // WhisperFeatureExtractor, so 48 kHz audio is treated as 16 kHz
-          // (3× slower, pitch-shifted), causing Whisper to return junk like
-          // ". [SOUND]".  By resampling here we guarantee Whisper always
-          // receives proper 16 kHz PCM.
-          const TARGET_SAMPLE_RATE = 16000;
-          let finalAudio: Float32Array;
-          let finalSampleRate: number;
+          // Capture stays at its native rate (44.1/48 kHz): other features need
+          // the original audio. Whisper's feature extractor never resamples, so
+          // the STT path converts to 16 kHz before the worker — see
+          // toWhisperSampleRate in utils/audioUtils.ts. Do not pass a source
+          // sample rate to the pipeline; that option is ignored.
+          const finalAudio = channelData;
+          const finalSampleRate = audioBuffer.sampleRate;
 
-          if (audioBuffer.sampleRate !== TARGET_SAMPLE_RATE) {
-            console.log(
-              `Resampling from ${audioBuffer.sampleRate} Hz → ${TARGET_SAMPLE_RATE} Hz using OfflineAudioContext`,
-            );
-            const offlineCtx = new OfflineAudioContext(
-              1, // mono
-              Math.ceil(audioBuffer.duration * TARGET_SAMPLE_RATE),
-              TARGET_SAMPLE_RATE,
-            );
-            const bufSrc = offlineCtx.createBufferSource();
-            bufSrc.buffer = audioBuffer;
-            bufSrc.connect(offlineCtx.destination);
-            bufSrc.start(0);
-            const resampledBuffer = await offlineCtx.startRendering();
-            finalAudio = resampledBuffer.getChannelData(0);
-            finalSampleRate = TARGET_SAMPLE_RATE;
-          } else {
-            finalAudio = channelData;
-            finalSampleRate = audioBuffer.sampleRate;
-          }
-
-          // Debug: Check audio data
+          // Aggregate diagnostics only: never log raw microphone samples.
           let rawMax = 0;
           let rawNonZero = 0;
           for (let i = 0; i < finalAudio.length; i++) {
@@ -367,20 +394,32 @@ export function useVoiceRecording({
             duration: audioBuffer.duration,
             originalSamples: channelData.length,
             resampledSamples: finalAudio.length,
-            rawSamples: Array.from(finalAudio.slice(0, 5)),
             rawMax,
             rawNonZero,
           });
 
-          onRecordingComplete?.(finalAudio, finalSampleRate);
+          if (!hasSignal) {
+            // Nothing above the noise floor: the track was muted, or the device
+            // delivered silence. Sending this to Whisper only produces an empty
+            // transcript, so report the capture problem instead of blaming STT.
+            const reason: SilentCaptureReason = wasMuted ? "muted" : "silent";
+            console.warn("Recording captured no signal:", {
+              reason,
+              rawMax,
+              duration: audioBuffer.duration,
+            });
+            onSilentCapture?.(reason);
+          } else {
+            onRecordingComplete?.(finalAudio, finalSampleRate);
 
-          // Final chunk marker
-          const finalChunk: AudioChunk = {
-            data: new Float32Array(0),
-            timestamp: Date.now(),
-            isLast: true,
-          };
-          onAudioChunk?.(finalChunk);
+            // Final chunk marker
+            const finalChunk: AudioChunk = {
+              data: new Float32Array(0),
+              timestamp: Date.now(),
+              isLast: true,
+            };
+            onAudioChunk?.(finalChunk);
+          }
 
           // Close the decode context if we created a new one
           if (decodeCtx !== ctx) {
@@ -406,6 +445,18 @@ export function useVoiceRecording({
           audioContextRef.current = null;
         }
       };
+
+      // The VAD monitor owns the frame loop; it starts once recording is
+      // actually active, and reports unknown readings for a suspended context.
+      vadMonitorRef.current?.stop();
+      spokeRef.current = false;
+      vadMonitorRef.current = createVadMonitor({
+        readLevel: () => readAudioLevel(audioContext),
+        onLevel: handleAudioLevel,
+        onSilence: handleSilence,
+        threshold: () => vadThresholdRef.current,
+        silenceTimeoutMs: VAD_SILENCE_TIMEOUT_MS,
+      });
 
       // Start recording — no timeslice so ondataavailable fires once with a
       // complete valid WebM file that decodeAudioData can handle. Timesliced
@@ -443,7 +494,11 @@ export function useVoiceRecording({
       });
 
       setError(null);
-      updateAudioLevel();
+
+      // Mark active and arm the loop in the same tick: state commits
+      // asynchronously, so waiting for the effect lost the start race.
+      isRecordingRef.current = true;
+      vadMonitorRef.current?.start();
 
       // Start duration timer
       durationIntervalRef.current = setInterval(() => {
@@ -464,6 +519,22 @@ export function useVoiceRecording({
       performanceTracker.endTimer("voice-recording-setup");
     } catch (error) {
       const err = error as Error;
+      vadMonitorRef.current?.stop();
+      vadMonitorRef.current = null;
+      isRecordingRef.current = false;
+      mediaRecorderRef.current = null;
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((track) => track.stop());
+        streamRef.current = null;
+      }
+      if (audioContextRef.current) {
+        try {
+          audioContextRef.current.close();
+        } catch {
+          // Audio context may already be closed
+        }
+        audioContextRef.current = null;
+      }
       setError(err.message);
       onError?.(err);
       console.error("Error starting recording:", error);
@@ -474,33 +545,29 @@ export function useVoiceRecording({
     onAudioChunk,
     onRecordingComplete,
     onError,
-    updateAudioLevel,
+    readAudioLevel,
+    handleAudioLevel,
+    handleSilence,
   ]);
 
   // Stop recording — only signals MediaRecorder to stop and cancels timers.
   // All resource cleanup (stream, blobs, audioContext) happens in the onstop handler
   // to avoid a race condition where blobs are cleared before they can be processed.
   const stopRecording = useCallback(() => {
-    if (!recordingState.isRecording) return;
+    vadMonitorRef.current?.stop();
 
-    if (
-      mediaRecorderRef.current &&
-      mediaRecorderRef.current.state === "recording"
-    ) {
-      mediaRecorderRef.current.stop();
-    }
+    const mediaRecorder = mediaRecorderRef.current;
+    if (!mediaRecorder || mediaRecorder.state === "inactive") return;
 
-    // Stop timers and animation — but do NOT clear blobs, stream, or audioContext.
-    // The onstop handler needs those to process and decode the audio.
-    if (animationFrameRef.current) {
-      cancelAnimationFrame(animationFrameRef.current);
-    }
+    mediaRecorder.stop();
 
+    // Do NOT clear blobs, stream, or audioContext: the onstop handler needs
+    // them to process and decode the audio.
     if (durationIntervalRef.current) {
       clearInterval(durationIntervalRef.current);
       durationIntervalRef.current = null;
     }
-  }, [recordingState.isRecording]);
+  }, []);
 
   // Keep stopRecordingRef in sync for VAD
   useEffect(() => {
@@ -512,6 +579,15 @@ export function useVoiceRecording({
     isRecordingRef.current = recordingState.isRecording;
   }, [recordingState.isRecording]);
 
+  // Drive the loop from committed state, so it also restarts after a resume.
+  useEffect(() => {
+    if (recordingState.isRecording && !recordingState.isPaused) {
+      vadMonitorRef.current?.start();
+    } else {
+      vadMonitorRef.current?.stop();
+    }
+  }, [recordingState.isRecording, recordingState.isPaused]);
+
   // Pause recording
   const pauseRecording = useCallback(() => {
     if (
@@ -519,6 +595,7 @@ export function useVoiceRecording({
       recordingState.isRecording &&
       !recordingState.isPaused
     ) {
+      vadMonitorRef.current?.stop();
       mediaRecorderRef.current.pause();
       setRecordingState((prev) => ({ ...prev, isPaused: true }));
     }
@@ -526,16 +603,29 @@ export function useVoiceRecording({
 
   // Resume recording
   const resumeRecording = useCallback(() => {
-    if (
-      mediaRecorderRef.current &&
-      recordingState.isRecording &&
-      recordingState.isPaused
-    ) {
-      mediaRecorderRef.current.resume();
-      setRecordingState((prev) => ({ ...prev, isPaused: false }));
-      updateAudioLevel();
+    const mediaRecorder = mediaRecorderRef.current;
+    if (!mediaRecorder || !recordingState.isRecording || !recordingState.isPaused) {
+      return;
     }
-  }, [recordingState.isRecording, recordingState.isPaused, updateAudioLevel]);
+
+    mediaRecorder.resume();
+
+    const audioContext = audioContextRef.current;
+    if (audioContext && audioContext.state === "suspended") {
+      void audioContext
+        .resume()
+        .then(() => {
+          if (isRecordingRef.current) {
+            vadMonitorRef.current?.start();
+          }
+        })
+        .catch(() => {
+          // Measurements stay unknown until the context resumes.
+        });
+    }
+
+    setRecordingState((prev) => ({ ...prev, isPaused: false }));
+  }, [recordingState.isRecording, recordingState.isPaused]);
 
   // Get current audio config
   const getAudioConfiguration = useCallback((): AudioConfig | null => {
@@ -555,6 +645,9 @@ export function useVoiceRecording({
   // stopRecording reference change (which was killing the stream mid-recording)
   useEffect(() => {
     return () => {
+      vadMonitorRef.current?.stop();
+      vadMonitorRef.current = null;
+
       // Direct ref-based cleanup for unmount
       if (
         mediaRecorderRef.current &&
@@ -576,14 +669,10 @@ export function useVoiceRecording({
           // AudioContext may already be closed
         }
       }
-      if (animationFrameRef.current) {
-        cancelAnimationFrame(animationFrameRef.current);
-      }
       if (durationIntervalRef.current) {
         clearInterval(durationIntervalRef.current);
       }
     };
-     
   }, []);
 
   return {

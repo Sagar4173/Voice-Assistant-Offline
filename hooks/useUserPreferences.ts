@@ -32,9 +32,10 @@ export interface UserPreferences {
   apiTimeout: number;
   maxRecordingDuration: number;
   offlineMode: boolean;
+  webSpeechFallbackEnabled: boolean;
 }
 
-const defaultPreferences: UserPreferences = {
+export const defaultPreferences: UserPreferences = {
   // Audio Settings
   audioFeedbackEnabled: true,
   voiceVolume: 0.8,
@@ -65,6 +66,7 @@ const defaultPreferences: UserPreferences = {
   apiTimeout: 10000,
   maxRecordingDuration: 300000,
   offlineMode: false,
+  webSpeechFallbackEnabled: false,
 };
 
 export function useUserPreferences() {

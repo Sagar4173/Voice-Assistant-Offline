@@ -16,20 +16,48 @@ import {
 } from "lucide-react";
 import { useUserPreferences } from "@/hooks/useUserPreferences";
 import { audioFeedback } from "@/utils/audioFeedback";
+import { ModelManagerPanel, type SttModelControls } from "@/components/ModelManagerPanel";
 import { useLocalLLM } from "@/hooks/useLocalLLM";
 import { WorkerStatus } from "@/types";
+import {
+  describeLlmModelLabel,
+  describeSpeechEngine,
+  describeSpeechEngineRow,
+  describeSttModelLabel,
+  type StatusTone,
+} from "@/utils/sttStatus";
+import { webSpeechSTT } from "@/utils/webSpeechSTT";
 
 interface SettingsPanelProps {
   isOpen: boolean;
   onClose: () => void;
-  sttModelStatus?: { status: "idle" | "loading" | "downloading" | "ready" | "error"; progress: number; error?: string };
+  sttModelStatus?: { status: "idle" | "loading" | "downloading" | "ready" | "fallback" | "error"; progress: number; error?: string };
+  sttModel?: SttModelControls;
   workerStatus?: WorkerStatus;
 }
 
-export default function SettingsPanel({ isOpen, onClose, sttModelStatus = { status: "idle", progress: 0 }, workerStatus }: SettingsPanelProps) {
+const STATUS_TONE_CLASS: Record<StatusTone, string> = {
+  ready: "bg-neon-green",
+  busy: "bg-neon-yellow animate-pulse",
+  error: "bg-red-500",
+  idle: "bg-dark-500",
+};
+
+export default function SettingsPanel({ isOpen, onClose, sttModelStatus = { status: "idle", progress: 0 }, sttModel, workerStatus }: SettingsPanelProps) {
   const { preferences, updatePreference, resetPreferences } =
     useUserPreferences();
   const llm = useLocalLLM();
+  // Labels come from the configured/loaded models, never from a hardcoded string.
+  const sttModelLabel = describeSttModelLabel();
+  const llmModelLabel = describeLlmModelLabel(llm.state.model);
+  const speechEngine = describeSpeechEngine({
+    sttStatus: workerStatus?.stt ?? sttModelStatus.status,
+    webSpeechEnabled: preferences.webSpeechFallbackEnabled === true,
+    webSpeechSupported: webSpeechSTT.isSupported(),
+  });
+  const speechRow = describeSpeechEngineRow(speechEngine, {
+    progress: sttModelStatus.status === "downloading" ? sttModelStatus.progress : 0,
+  });
   const [activeTab, setActiveTab] = useState("audio");
 
   const tabs = [
@@ -425,14 +453,14 @@ export default function SettingsPanel({ isOpen, onClose, sttModelStatus = { stat
                   <div className="p-4 rounded-xl bg-dark-800/50 border border-dark-600/50 mb-4">
                     <div className="flex items-center justify-between mb-3">
                       <h4 className="font-medium text-white">Speech-to-Text</h4>
-                      <span className="text-xs text-gray-500">Whisper tiny.en ~150MB</span>
+                      <span className="text-xs text-gray-500">{sttModelLabel.shortName} · local</span>
                     </div>
                     <div className="flex items-center space-x-2 mb-2">
                       <div className={`w-2 h-2 rounded-full ${
-                        workerStatus?.stt === "ready" ? "bg-neon-green" : workerStatus?.stt === "loading" || workerStatus?.stt === "initializing" ? "bg-neon-yellow animate-pulse" : "bg-red-500"
+                        speechEngine.ready ? "bg-neon-green" : speechEngine.state === "loading" ? "bg-neon-yellow animate-pulse" : speechEngine.state === "error" ? "bg-red-500" : "bg-amber-400"
                       }`} />
                       <span className="text-sm text-gray-400">
-                        {sttModelStatus.status === "ready" ? "Loaded" : sttModelStatus.status === "downloading" ? `Downloading (${Math.round(sttModelStatus.progress * 100)}%)...` : sttModelStatus.status === "loading" ? "Loading..." : sttModelStatus.status === "error" ? "Error" : "Not initialized"}
+                        {`${speechEngine.engineLabel} — ${speechEngine.stateLabel}`}{sttModelStatus.status === "downloading" || sttModelStatus.status === "loading" ? ` (${Math.round(sttModelStatus.progress * 100)}%)` : ""}
                       </span>
                     </div>
                     {sttModelStatus.status === "downloading" && (
@@ -442,18 +470,20 @@ export default function SettingsPanel({ isOpen, onClose, sttModelStatus = { stat
                     )}
                   </div>
 
-                  {/* LLM Model (LaMini) */}
+                  {/* LLM Model (flan-t5-small, installed locally) */}
+                  <ModelManagerPanel llm={llm} stt={sttModel} />
+
                   <div className="p-4 rounded-xl bg-dark-800/50 border border-dark-600/50">
                     <div className="flex items-center justify-between mb-3">
                       <h4 className="font-medium text-white">Local AI</h4>
-                      <span className="text-xs text-gray-500">LaMini ~250MB</span>
+                      <span className="text-xs text-gray-500">{llmModelLabel.shortName} · local</span>
                     </div>
                     <div className="flex items-center space-x-2 mb-2">
                       <div className={`w-2 h-2 rounded-full ${
                         llm.state.status === "ready" ? "bg-neon-green" : llm.state.status === "loading" || llm.state.status === "initializing" ? "bg-neon-yellow animate-pulse" : "bg-red-500"
                       }`} />
                       <span className="text-sm text-gray-400">
-                        {llm.state.status === "ready" ? "Loaded" : llm.state.status === "loading" || llm.state.status === "initializing" ? llm.state.progress > 0 && llm.state.progress < 1 ? `Downloading (${Math.round(llm.state.progress * 100)}%)...` : "Loading..." : llm.state.status === "error" ? `Error: ${llm.state.error}` : "Idle"}
+                        {llm.state.status === "ready" ? "Loaded" : llm.state.status === "loading" || llm.state.status === "initializing" ? llm.state.progress > 0 && llm.state.progress < 1 ? `Loading (${Math.round(llm.state.progress * 100)}%)...` : "Loading..." : llm.state.status === "not-installed" ? "Not installed — run npm run models:fetch" : llm.state.status === "corrupt" ? "Corrupt — run npm run models:fetch -- --force" : llm.state.status === "error" ? `Error: ${llm.state.error}` : "Not loaded"}
                       </span>
                     </div>
                     {llm.state.progress > 0 && llm.state.progress < 1 && (
@@ -463,10 +493,10 @@ export default function SettingsPanel({ isOpen, onClose, sttModelStatus = { stat
                     )}
                     {llm.state.status !== "ready" && (
                       <button
-                        onClick={() => llm.startLoad()}
-                        className="mt-2 text-xs bg-neon-blue/10 text-neon-blue px-3 py-1.5 rounded-lg hover:bg-neon-blue/20 transition-colors border border-neon-blue/30"
+                        onClick={() => llm.startLoad()} disabled={llm.state.status === "loading"}
+                        className="mt-2 text-xs bg-neon-blue/10 text-neon-blue px-3 py-1.5 rounded-lg hover:bg-neon-blue/20 transition-colors border border-neon-blue/30 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-neon-blue/10"
                       >
-                        {llm.state.status === "error" ? "Retry" : "Load Model"}
+                        {llm.state.status === "loading" ? "Loading…" : llm.state.status === "error" ? "Retry" : "Load Model"}
                       </button>
                     )}
                   </div>
@@ -739,6 +769,39 @@ export default function SettingsPanel({ isOpen, onClose, sttModelStatus = { stat
                     </button>
                   </div>
 
+                  <div className="flex items-center justify-between py-3 border-t border-dark-600/50 mt-3">
+                    <div>
+                      <label className="text-sm font-medium text-gray-300">
+                        Browser speech recognition (may require internet)
+                      </label>
+                      <p className="text-xs text-gray-500">
+                        Optional fallback when the local Whisper model is unavailable. Uses your browser's speech service, which may send audio to the internet
+                      </p>
+                    </div>
+                    <button
+                      onClick={() =>
+                        handlePreferenceChange(
+                          "webSpeechFallbackEnabled",
+                          !preferences.webSpeechFallbackEnabled,
+                        )
+                      }
+                      aria-label="Browser speech recognition (may require internet)"
+                      className={`relative inline-flex h-5 w-9 items-center rounded-full transition-colors ${
+                        preferences.webSpeechFallbackEnabled
+                          ? "bg-neon-blue"
+                          : "bg-dark-600"
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-3 w-3 transform rounded-full bg-white transition-transform ${
+                          preferences.webSpeechFallbackEnabled
+                            ? "translate-x-5"
+                            : "translate-x-1"
+                        }`}
+                      />
+                    </button>
+                  </div>
+
                   {/* Speech Model Status */}
                   <div className="py-3 border-t border-dark-600/50">
                     <label className="text-sm font-medium text-gray-300 mb-2 block">
@@ -746,10 +809,15 @@ export default function SettingsPanel({ isOpen, onClose, sttModelStatus = { stat
                     </label>
                     <div className="flex items-center space-x-2">
                       <div className={`w-2 h-2 rounded-full ${
-                        workerStatus?.stt === "ready" ? "bg-neon-green" : workerStatus?.stt === "loading" ? "bg-neon-yellow animate-pulse" : "bg-red-500"
+                        STATUS_TONE_CLASS[speechRow.tone]
                       }`} />
                       <span className="text-sm text-gray-400">
-                        {sttModelStatus.status === "ready" ? "Whisper tiny.en loaded" : sttModelStatus.status === "downloading" ? `Downloading (${Math.round(sttModelStatus.progress * 100)}%)...` : sttModelStatus.status === "loading" ? "Loading..." : "Not initialized"}
+                        {speechRow.label}
+                        {speechRow.model ? (
+                          <span className="mt-1 block pl-4 text-xs text-gray-500">
+                            {speechRow.model}
+                          </span>
+                        ) : null}
                       </span>
                     </div>
                     {sttModelStatus.status === "downloading" && (

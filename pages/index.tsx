@@ -14,6 +14,8 @@ import {
   Sparkles,
   ArrowRight,
   Square,
+  Send,
+  X,
   Activity,
   ChevronRight,
   ChevronLeft,
@@ -32,8 +34,23 @@ import {
   PerformanceMetrics as IPerformanceMetrics,
 } from "@/types";
 import { performanceTracker } from "@/utils/performanceTracker";
-import { sendStreamingMessage } from "@/utils/sendStreamingMessage";
+import {
+  sendStreamingMessage,
+  toStreamFailure,
+} from "@/utils/sendStreamingMessage";
 import { queueChatRequest, processOfflineQueue } from "@/utils/offlineQueue";
+import {
+  canSubmitTranscript,
+  decideVoiceTranscriptAction,
+  isNonSpeechTranscript,
+  stripNonSpeechCaptions,
+} from "@/utils/transcriptReview";
+import {
+  describeNetwork,
+  describeOfflineReadiness,
+  describeSpeechEngine,
+} from "@/utils/sttStatus";
+import { webSpeechSTT } from "@/utils/webSpeechSTT";
 import AccessibilityEnhancement from "@/components/AccessibilityEnhancement";
 import SettingsPanel from "@/components/SettingsPanel";
 import OnboardingExperience from "@/components/OnboardingExperience";
@@ -42,6 +59,13 @@ import PerformanceMetricsComponent from "@/components/PerformanceMetrics";
 import { useUserPreferences } from "@/hooks/useUserPreferences";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import ErrorBoundary from "@/components/ErrorBoundary";
+
+/**
+ * Client ceiling for the non-streaming /api/chat retry. It sits above the
+ * route's own upstream deadline (30s) so the server's error envelope normally
+ * wins and the user sees why the fallback failed instead of a local abort.
+ */
+const CHAT_REQUEST_TIMEOUT_MS = 40_000;
 
 export default function Home() {
   const [messages, setMessages] = useState<ConversationMessage[]>([]);
@@ -53,6 +77,9 @@ export default function Home() {
     useState<IPerformanceMetrics | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [textInput, setTextInput] = useState("");
+  // Conversation mode review: a recognised transcript sits in textInput until
+  // the user sends or cancels it. Nothing submits while this is true.
+  const [isReviewingTranscript, setIsReviewingTranscript] = useState(false);
 
   const [showSettings, setShowSettings] = useState(false);
   const [showOnboarding, setShowOnboarding] = useState(false);
@@ -110,6 +137,9 @@ export default function Home() {
     }
   }, [messages]);
 
+  const { isOnline } = useOfflineStatus();
+  const { preferences, updatePreference } = useUserPreferences();
+
   const {
     status: workerStatus,
     processAudio,
@@ -117,24 +147,61 @@ export default function Home() {
     error: workerError,
     sttDownloadProgress,
     sttModelStatus,
+    sttError: sttEngineError,
+    retrySttModel,
+    restartWorkers,
   } = useWebWorkers({
     onError: (err) => setError(err.message),
+    webSpeechFallbackEnabled:
+      preferences.webSpeechFallbackEnabled === true,
+    online: isOnline,
   });
 
-  const { isOnline } = useOfflineStatus();
-  const { preferences, updatePreference } = useUserPreferences();
   const localLLM = useLocalLLM();
+  const llmState = localLLM.state;
+  const { ensureLoaded: ensureLocalModel, generateResponse: generateLocalReply } = localLLM;
 
-  // Start loading local LLM in background on mount
-  useEffect(() => {
-    localLLM.startLoad();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  // Truthful status labels. The worker status decides which engine handles the
+  // next capture, connectivity is reported separately, and "Offline Ready" is
+  // only claimed when both local models are actually loaded.
+  const speechEngine = describeSpeechEngine({
+    sttStatus: workerStatus.stt,
+    webSpeechEnabled: preferences.webSpeechFallbackEnabled === true,
+    webSpeechSupported: webSpeechSTT.isSupported(),
+    online: isOnline,
+  });
+  const offlineReadiness = describeOfflineReadiness({
+    sttStatus: workerStatus.stt,
+    llmStatus: llmState.status,
+  });
+  const network = describeNetwork(isOnline);
+
+  // The local model is loaded on demand — first time the offline fallback is
+  // needed, or from Settings → Load Model. It is never loaded at startup and
+  // its weights are never downloaded automatically.
+  const runLocalFallback = useCallback(
+    async (text: string, history: { role: string; content: string }[]) => {
+      await ensureLocalModel();
+      return generateLocalReply(text, history);
+    },
+    [ensureLocalModel, generateLocalReply],
+  );
 
   // Stop speaking and reset state
   const handleStopSpeaking = useCallback(() => {
     ttsEngine.stop();
     setIsSpeaking(false);
+  }, []);
+
+  /**
+   * Stop generating: aborts the in-flight stream. The partial answer stays,
+   * the server sees the disconnect and releases its slot, and nothing is
+   * retried.
+   */
+  const handleStopGeneration = useCallback(() => {
+    const active = activeStreamRef.current;
+    if (!active) return;
+    active.controller.abort();
   }, []);
 
   // Add a message to the conversation
@@ -152,21 +219,31 @@ export default function Home() {
     [],
   );
 
-  // Update last assistant message's content (used for streaming)
-  const updateLastAssistantMessage = useCallback((content: string) => {
+  // Update one assistant message by id — the only safe way to apply stream
+  // tokens, since "the last assistant message" may belong to another turn.
+  const updateMessageById = useCallback((id: string, content: string) => {
     setMessages((prev) => {
+      const index = prev.findIndex((m) => m.id === id);
+      if (index === -1) return prev;
       const updated = [...prev];
-      for (let i = updated.length - 1; i >= 0; i--) {
-        if (updated[i].type === "assistant") {
-          updated[i] = { ...updated[i], content };
-          break;
-        }
-      }
+      updated[index] = { ...updated[index], content };
       return updated;
     });
   }, []);
 
-  const [streamingMessageId, setStreamingMessageId] = useState<string | null>(null);
+  const removeMessageById = useCallback((id: string) => {
+    setMessages((prev) => prev.filter((m) => m.id !== id));
+  }, []);
+
+  /** The streaming request currently in flight, if any. */
+  const activeStreamRef = useRef<{ id: string; controller: AbortController } | null>(
+    null,
+  );
+  /** Guards against a second submit landing before React commits state. */
+  const inFlightRef = useRef(false);
+  const [isStreaming, setIsStreaming] = useState(false);
+  /** At least one token of the current answer has been rendered. */
+  const [hasStreamedText, setHasStreamedText] = useState(false);
 
   const messagesRef = useRef(messages);
   messagesRef.current = messages;
@@ -174,17 +251,27 @@ export default function Home() {
   // Handle speech transcript processing
   const handleTranscript = useCallback(
     async (transcript: string) => {
-      // Filter Whisper noise artifacts before processing
-      const cleaned = (transcript || "")
-        .replace(/\[[A-Z_]+\]/g, "")
-        .replace(/^[\s.,!?;:]+$/, "")
-        .trim();
+      // A Whisper caption ("[Music]", "[BLANK_AUDIO]", any case) is not speech.
+      // It is dropped before the request, so it can never reach the LLM.
+      if (isNonSpeechTranscript(transcript)) {
+        console.warn("handleTranscript: non-speech caption ignored");
+        return;
+      }
+      const cleaned = stripNonSpeechCaptions(transcript || "");
 
       if (!cleaned) {
         console.warn("handleTranscript: Empty transcript received");
         return;
       }
       transcript = cleaned;
+
+      if (inFlightRef.current) {
+        // Two triggers in the same tick (voice callback + Enter) would both
+        // pass the React state check and bill two Gemini calls.
+        console.warn("handleTranscript: a request is already in flight");
+        return;
+      }
+      inFlightRef.current = true;
 
       setIsProcessing(true);
       setError(null);
@@ -198,6 +285,14 @@ export default function Home() {
         performanceTracker.startTimer("api-call");
         let apiResponse: any;
         let apiCallLatency: number | undefined;
+        // performanceTracker.endTimer deletes its start time: a second call
+        // records 0 ms and logs a warning, so every exit path shares this.
+        const endApiCall = () => {
+          if (apiCallLatency === undefined) {
+            apiCallLatency = performanceTracker.endTimer("api-call");
+          }
+          return apiCallLatency;
+        };
 
         const currentMessages = messagesRef.current;
         const conversationHistory = currentMessages.slice(-10).map((msg) => ({
@@ -209,47 +304,85 @@ export default function Home() {
 
         if (isOnline) {
           // Try streaming SSE first
+          const placeholder = addMessage("assistant", "");
+          const controller = new AbortController();
+          const active = { id: placeholder.id, controller };
+          // Imperative handle for the in-flight request (never rendered).
+          // eslint-disable-next-line react-hooks/immutability
+          activeStreamRef.current = active;
+          setIsStreaming(true);
+          setHasStreamedText(false);
+
           try {
             let streamedText = "";
-            addMessage("assistant", "");
-            const streamPromise = new Promise<void>((resolve, reject) => {
-              const controller = new AbortController();
-              const timeoutId = setTimeout(() => controller.abort(), 30000);
+            let streamError: Error | null = null;
 
-              sendStreamingMessage(
-                transcript,
-                conversationHistory,
-                {
-                  onToken: (text) => {
-                    streamedText += text;
-                    updateLastAssistantMessage(streamedText);
-                  },
-                  onDone: (fullText) => {
-                    clearTimeout(timeoutId);
-                    streamedText = fullText;
-                    resolve();
-                  },
-                  onError: (err) => {
-                    clearTimeout(timeoutId);
-                    reject(err);
-                  },
+            await sendStreamingMessage(
+              transcript,
+              conversationHistory,
+              {
+                onToken: (text) => {
+                  // Only ever touch the message this stream owns: a cleared
+                  // chat or a stopped stream must not receive late tokens.
+                  if (activeStreamRef.current !== active) return;
+                  streamedText += text;
+                  setHasStreamedText(true);
+                  updateMessageById(placeholder.id, streamedText);
                 },
-                controller.signal,
-              );
-            });
+                onDone: (fullText) => {
+                  streamedText = fullText;
+                  if (activeStreamRef.current === active) {
+                    updateMessageById(placeholder.id, fullText);
+                  }
+                },
+                onError: (err) => {
+                  streamError = err;
+                },
+              },
+              controller.signal,
+            );
 
-            await streamPromise;
+            if (streamError) throw streamError;
+
             apiResponse = { message: streamedText };
-            apiCallLatency = performanceTracker.endTimer("api-call");
+            endApiCall();
             streamingSucceeded = true;
           } catch (streamErr) {
-            // Streaming failed — remove the empty placeholder and fall back to non-streaming
-            setMessages((prev) => prev.slice(0, -1));
+            // The stream is over: no further token may land, and the stop
+            // button no longer applies to it.
+            if (activeStreamRef.current === active) activeStreamRef.current = null;
+            setIsStreaming(false);
+
+            const failure = toStreamFailure(streamErr);
+
+            if (failure.partialText) {
+              // Keep what the model already said. Asking again would bill a
+              // second Gemini call for text we already have.
+              updateMessageById(placeholder.id, failure.partialText);
+              apiResponse = { message: failure.partialText };
+              endApiCall();
+              streamingSucceeded = true;
+              setError(failure.message);
+            } else if (!failure.retryable) {
+              // Empty-but-complete, truncated, timed out, rate limited,
+              // rejected or stopped: surface it instead of spending another
+              // request. A user stop says so instead of apologising.
+              removeMessageById(placeholder.id);
+              endApiCall();
+              setError(failure.message);
+              addMessage("assistant", failure.message);
+              return;
+            } else {
+            // The request never reached Gemini, so one retry is safe.
+            removeMessageById(placeholder.id);
 
             // Fall back to non-streaming /api/chat
             try {
               const controller = new AbortController();
-              const timeoutId = setTimeout(() => controller.abort(), 30000);
+              const timeoutId = setTimeout(
+                () => controller.abort(),
+                CHAT_REQUEST_TIMEOUT_MS,
+              );
               const response = await fetch("/api/chat", {
                 signal: controller.signal,
                 method: "POST",
@@ -269,81 +402,69 @@ export default function Home() {
                   errBody.message || `API request failed: ${response.statusText}`;
 
                 if (response.status >= 500) {
-                  if (localLLM.isAvailable) {
-                    try {
-                      const llmResult = await localLLM.generateResponse(transcript, conversationHistory);
-                      apiResponse = { message: llmResult };
-                      apiCallLatency = performanceTracker.endTimer("api-call");
-                    } catch (llmErr) {
-                      console.warn("Local LLM fallback failed:", llmErr);
-                    }
+                  try {
+                    const llmResult = await runLocalFallback(transcript, conversationHistory);
+                    apiResponse = { message: llmResult };
+                    endApiCall();
+                  } catch (llmErr) {
+                    console.warn("Local LLM fallback failed:", llmErr);
                   }
                   if (!apiResponse) {
                     queueChatRequest(transcript, conversationHistory);
-                    apiCallLatency = performanceTracker.endTimer("api-call");
+                    endApiCall();
                     throw new Error(
                       "AI service temporarily unavailable. Request queued for retry.",
                     );
                   }
                 } else {
-                  apiCallLatency = performanceTracker.endTimer("api-call");
+                  endApiCall();
                   throw new Error(errMsg);
                 }
               } else {
                 apiResponse = await response.json();
-                apiCallLatency = performanceTracker.endTimer("api-call");
+                endApiCall();
               }
             } catch (fallbackErr) {
               if (fallbackErr instanceof Error && fallbackErr.message) {
                 if (fallbackErr.name === "AbortError") {
-                  apiCallLatency = performanceTracker.endTimer("api-call");
+                  endApiCall();
                   throw new Error("Request timed out. Please try again.");
                 }
                 if (
                   apiCallLatency === undefined &&
                   (fallbackErr instanceof TypeError || fallbackErr.name === "TypeError")
                 ) {
-                  if (localLLM.isAvailable) {
-                    try {
-                      apiResponse = await localLLM.generateResponse(transcript, conversationHistory);
-                      apiCallLatency = performanceTracker.endTimer("api-call");
-                    } catch (llmErr) {
-                      console.warn("Local LLM failed, queuing request:", llmErr);
-                    }
+                  try {
+                    apiResponse = await runLocalFallback(transcript, conversationHistory);
+                    endApiCall();
+                  } catch (llmErr) {
+                    console.warn("Local LLM failed, queuing request:", llmErr);
                   }
                   if (!apiResponse) {
                     queueChatRequest(transcript, conversationHistory);
-                    apiCallLatency = performanceTracker.endTimer("api-call");
+                    endApiCall();
                     throw new Error(
                       "Unable to reach AI service. Request queued for when connection is restored.",
                     );
                   }
-                  apiCallLatency = performanceTracker.endTimer("api-call");
+                  endApiCall();
                 }
                 if (!apiResponse) throw fallbackErr;
               }
-              apiCallLatency = performanceTracker.endTimer("api-call");
+              endApiCall();
               if (!apiResponse) throw fallbackErr;
+            }
             }
           }
         } else {
-          // Offline — try local LLM first
-          if (localLLM.isAvailable) {
-            try {
-              apiResponse = await localLLM.generateResponse(transcript, conversationHistory);
-              apiCallLatency = performanceTracker.endTimer("api-call");
-            } catch (llmErr) {
-              console.warn("Local LLM failed, queuing request:", llmErr);
-              queueChatRequest(transcript, conversationHistory);
-              apiCallLatency = performanceTracker.endTimer("api-call");
-              throw new Error(
-                "Currently offline. Request queued for when connection is restored.",
-              );
-            }
-          } else {
+          // Offline — load the local model on first use, then answer locally
+          try {
+            apiResponse = await runLocalFallback(transcript, conversationHistory);
+            endApiCall();
+          } catch (llmErr) {
+            console.warn("Local LLM failed, queuing request:", llmErr);
             queueChatRequest(transcript, conversationHistory);
-
-            apiCallLatency = performanceTracker.endTimer("api-call");
+            endApiCall();
             throw new Error(
               "Currently offline. Request queued for when connection is restored.",
             );
@@ -409,14 +530,81 @@ export default function Home() {
           "I'm sorry, I encountered an error processing your request. Please try again.",
         );
       } finally {
+        // One place frees everything a request owns, so a failed stream, a
+        // stop and a normal finish all leave identical state behind.
+        activeStreamRef.current = null;
+        inFlightRef.current = false;
+        setIsStreaming(false);
         setIsProcessing(false);
         setIsSpeaking(false);
         setCurrentTranscript("");
       }
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [addMessage, isOnline, preferences.voiceVolume, localLLM.isAvailable],
+    [addMessage, isOnline, preferences.voiceVolume, removeMessageById, runLocalFallback, updateMessageById],
   );
+
+  /**
+   * A transcript from the compact mic in conversation mode. By default it
+   * becomes an editable draft in the input area; only an explicit Send submits
+   * it. `decideVoiceTranscriptAction` keeps that rule in one place and is the
+   * seam for a future optional hands-free mode, which is not implemented.
+   */
+  const handleVoiceTranscript = useCallback(
+    (transcript: string) => {
+      const action = decideVoiceTranscriptAction(transcript);
+      if (action === "ignore") return;
+      const text = transcript.trim();
+      if (action === "submit") {
+        handleTranscript(text);
+        return;
+      }
+      setCurrentTranscript(text);
+      setTextInput(text);
+      setIsReviewingTranscript(true);
+    },
+    [handleTranscript],
+  );
+
+  const submitReview = useCallback(() => {
+    if (
+      !canSubmitTranscript(textInput, {
+        reviewing: isReviewingTranscript,
+        busy: isProcessing,
+      })
+    ) {
+      return;
+    }
+    const text = textInput.trim();
+    setIsReviewingTranscript(false);
+    setCurrentTranscript(text);
+    setTextInput("");
+    if (textareaRef.current) textareaRef.current.style.height = "auto";
+    handleTranscript(text);
+  }, [handleTranscript, isProcessing, isReviewingTranscript, textInput]);
+
+  const cancelReview = useCallback(() => {
+    setIsReviewingTranscript(false);
+    setCurrentTranscript("");
+    setTextInput("");
+    if (textareaRef.current) textareaRef.current.style.height = "auto";
+  }, []);
+
+  /**
+   * One submit path for the input bar: Enter, Ctrl+Enter, the send button and
+   * the review strip all end here, so a reviewed transcript cannot be sent
+   * twice or bypass the empty-text and in-flight guards.
+   */
+  const submitComposedText = useCallback(() => {
+    if (isReviewingTranscript) {
+      submitReview();
+      return;
+    }
+    const val = textInput.trim();
+    if (!val || isProcessing) return;
+    setTextInput("");
+    if (textareaRef.current) textareaRef.current.style.height = "auto";
+    handleTranscript(val);
+  }, [handleTranscript, isProcessing, isReviewingTranscript, submitReview, textInput]);
 
   // Handle offline queue events from the new queue system
   useEffect(() => {
@@ -461,21 +649,44 @@ export default function Home() {
 
   // Clear conversation
   const clearConversation = useCallback(() => {
+    // Abort first: a stream still running would otherwise keep billing and
+    // land tokens on messages that no longer exist.
+    activeStreamRef.current?.controller.abort();
+    // eslint-disable-next-line react-hooks/immutability -- see the assignment
+    activeStreamRef.current = null;
     setMessages([]);
     setCurrentTranscript("");
+    setTextInput("");
+    setIsReviewingTranscript(false);
     setError(null);
     performanceTracker.clearMetrics();
     setMetrics(null);
     setAverageMetrics(null);
   }, []);
 
-  // Auto-scroll to bottom when new messages arrive
+  // Track whether the user is parked at the bottom of the transcript.
+  const nearBottomRef = useRef(true);
+
+  // Auto-scroll to bottom when new messages arrive, unless the user has
+  // scrolled up to read — streaming must not yank the view every token.
   useEffect(() => {
-    if (messagesEndRef.current) {
+    if (messagesEndRef.current && nearBottomRef.current) {
       const container = messagesEndRef.current;
       container.scrollTop = container.scrollHeight;
     }
   }, [messages, isProcessing]);
+
+  useEffect(() => {
+    const container = messagesEndRef.current;
+    if (!container) return;
+    const onScroll = () => {
+      nearBottomRef.current =
+        container.scrollHeight - container.scrollTop - container.clientHeight < 80;
+    };
+    onScroll();
+    container.addEventListener("scroll", onScroll, { passive: true });
+    return () => container.removeEventListener("scroll", onScroll);
+  }, []);
 
   // Check if user has completed onboarding
   useEffect(() => {
@@ -493,15 +704,18 @@ export default function Home() {
   useKeyboardShortcuts({
     "Space": () => textareaRef.current?.focus(),
     "Escape": () => {
+      // A draft under review is the most local thing to discard, then a
+      // running request, then speech.
+      if (isReviewingTranscript) {
+        cancelReview();
+        return;
+      }
+      if (activeStreamRef.current) handleStopGeneration();
       if (isSpeaking) handleStopSpeaking();
       if (error) setError(null);
     },
     "Ctrl+Enter": () => {
-      const val = textInput.trim();
-      if (val && !isProcessing) {
-        setTextInput("");
-        handleTranscript(val);
-      }
+      submitComposedText();
     },
     "Ctrl+k": () => textareaRef.current?.focus(),
     "m": () => {
@@ -627,10 +841,13 @@ export default function Home() {
                         AI Powered
                       </span>
                     </div>
-                    <div className="flex items-center space-x-2 px-3 py-2 sm:px-4 sm:py-2 bg-neon-purple/10 rounded-full border border-neon-purple/30 backdrop-blur-sm hover:bg-neon-purple/20 transition-all duration-300">
+                    <div
+                      className="flex items-center space-x-2 px-3 py-2 sm:px-4 sm:py-2 bg-neon-purple/10 rounded-full border border-neon-purple/30 backdrop-blur-sm hover:bg-neon-purple/20 transition-all duration-300"
+                      title={offlineReadiness.detail}
+                    >
                       <Shield className="w-3 h-3 sm:w-4 sm:h-4 text-neon-purple" />
                       <span className="text-xs sm:text-sm font-medium text-neon-purple whitespace-nowrap">
-                        Offline Ready
+                        {offlineReadiness.label}
                       </span>
                     </div>
                   </div>
@@ -727,15 +944,19 @@ export default function Home() {
                             <div className="text-xs text-gray-400 font-mono space-y-1">
                               <ClientOnly fallback="Loading...">
                                 <div className="flex items-center space-x-2">
-                                  <span>STT:</span>
+                                  <span>Speech engine:</span>
                                   <span
                                     className={`font-semibold ${
-                                      workerStatus.stt === "ready"
+                                      speechEngine.ready
                                         ? "text-neon-green"
-                                        : "text-neon-yellow"
+                                        : speechEngine.state === "error"
+                                          ? "text-red-400"
+                                          : "text-neon-yellow"
                                     }`}
+                                    title={speechEngine.detail}
                                   >
-                                    {workerStatus.stt}
+                                    {speechEngine.engineLabel}
+                                    {speechEngine.ready ? "" : ` · ${speechEngine.stateLabel}`}
                                   </span>
                                 </div>
                               </ClientOnly>
@@ -775,6 +996,7 @@ export default function Home() {
                         disabled={isSpeaking}
                         sttProcessAudio={processAudio}
                         sttStatus={workerStatus.stt}
+                        sttError={sttEngineError}
                       />
                     </ClientOnly>
                   </div>
@@ -929,34 +1151,83 @@ export default function Home() {
                       <div className="flex items-center gap-2">
                         <div
                           className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium backdrop-blur-sm border ${
-                            workerStatus.stt === "ready"
+                            speechEngine.ready
                               ? "bg-neon-green/10 border-neon-green/30 text-neon-green"
-                              : "bg-neon-yellow/10 border-neon-yellow/30 text-neon-yellow"
+                              : speechEngine.state === "error"
+                                ? "bg-red-500/10 border-red-500/30 text-red-400"
+                                : "bg-neon-yellow/10 border-neon-yellow/30 text-neon-yellow"
                           }`}
+                          title={speechEngine.detail}
+                          aria-label={`Speech engine: ${speechEngine.engineLabel}, ${speechEngine.stateLabel}`}
                         >
                           <div
                             className={`w-1.5 h-1.5 rounded-full ${
-                              workerStatus.stt === "ready"
+                              speechEngine.ready
                                 ? "bg-neon-green"
-                                : "bg-neon-yellow animate-pulse"
+                                : speechEngine.state === "error"
+                                  ? "bg-red-500"
+                                  : "bg-neon-yellow animate-pulse"
                             }`}
                           />
-                          <span>STT</span>
+                          <span>
+                            {speechEngine.engineLabel}
+                            {speechEngine.ready ? "" : ` · ${speechEngine.stateLabel}`}
+                          </span>
                         </div>
                         <div
                           className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium backdrop-blur-sm border ${
                             isOnline
-                              ? "bg-neon-green/10 border-neon-green/30 text-neon-green"
+                              ? "bg-dark-800/40 border-dark-600/30 text-gray-300"
                               : "bg-red-500/10 border-red-500/30 text-red-400"
                           }`}
+                          title={network.detail}
                         >
                           <div
                             className={`w-1.5 h-1.5 rounded-full ${
                               isOnline ? "bg-neon-green" : "bg-red-500"
                             }`}
                           />
-                          <span>{isOnline ? "Online" : "Offline"}</span>
+                          <span>{network.label}</span>
                         </div>
+                        {llmState.status !== "idle" && (
+                          <div
+                            className={`flex items-center space-x-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium backdrop-blur-sm border ${
+                              llmState.status === "ready"
+                                ? "bg-neon-green/10 border-neon-green/30 text-neon-green"
+                                : llmState.status === "loading" ||
+                                    llmState.status === "initializing"
+                                  ? "bg-neon-yellow/10 border-neon-yellow/30 text-neon-yellow"
+                                  : "bg-red-500/10 border-red-500/30 text-red-400"
+                            }`}
+                            title={
+                              llmState.error ??
+                              `Local model: ${llmState.model ?? "flan-t5-small"}`
+                            }
+                          >
+                            <div
+                              className={`w-1.5 h-1.5 rounded-full ${
+                                llmState.status === "ready"
+                                  ? "bg-neon-green"
+                                  : llmState.status === "loading" ||
+                                      llmState.status === "initializing"
+                                    ? "bg-neon-yellow animate-pulse"
+                                    : "bg-red-500"
+                              }`}
+                            />
+                            <span>
+                              {llmState.status === "ready"
+                                ? "Local AI"
+                                : llmState.status === "loading" ||
+                                    llmState.status === "initializing"
+                                  ? `Loading AI ${Math.round(llmState.progress * 100)}%`
+                                  : llmState.status === "not-installed"
+                                    ? "AI not installed"
+                                    : llmState.status === "corrupt"
+                                      ? "AI model corrupt"
+                                      : "Local AI error"}
+                            </span>
+                          </div>
+                        )}
                         {metrics && (
                           <button
                             onClick={() => setShowMetrics(!showMetrics)}
@@ -1038,8 +1309,9 @@ export default function Home() {
                             />
                           ))}
 
-                          {/* Typing indicator when processing */}
-                          {isProcessing && (
+                          {/* Typing indicator until the first token of this
+                              stream arrives; the streaming bubble replaces it */}
+                          {isProcessing && !hasStreamedText && (
                             <div className="flex justify-start">
                               <div className="flex items-start space-x-3 max-w-[85%] lg:max-w-[70%]">
                                 <div className="w-10 h-10 rounded-2xl bg-gradient-to-r from-neon-green to-neon-blue flex items-center justify-center shadow-lg flex-shrink-0">
@@ -1149,18 +1421,48 @@ export default function Home() {
 
                   {/* Persistent input bar — text + mic + send */}
                   <div className="flex-shrink-0">
+                    {isReviewingTranscript && (
+                      <div
+                        role="group"
+                        aria-label="Voice transcript review"
+                        className="mb-2 flex flex-wrap items-center gap-2 rounded-2xl border border-neon-blue/30 bg-dark-800/80 px-3 py-2 backdrop-blur-sm"
+                      >
+                        <Mic
+                          className="h-4 w-4 flex-shrink-0 text-neon-blue"
+                          aria-hidden="true"
+                        />
+                        <p
+                          className="min-w-0 flex-1 text-sm text-gray-300"
+                          aria-live="polite"
+                        >
+                          Voice transcript ready — edit it above, then send.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={submitReview}
+                          disabled={!canSubmitTranscript(textInput, {
+                            reviewing: isReviewingTranscript,
+                            busy: isProcessing,
+                          })}
+                          className="flex min-h-[44px] items-center gap-1.5 rounded-xl bg-gradient-to-r from-neon-blue to-neon-purple px-3 py-2 text-sm font-medium text-white transition-all duration-200 hover:scale-105 focus:outline-none focus-visible:ring-2 focus-visible:ring-neon-blue/70 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:scale-100"
+                        >
+                          <Send className="h-4 w-4" aria-hidden="true" />
+                          Send
+                        </button>
+                        <button
+                          type="button"
+                          onClick={cancelReview}
+                          className="flex min-h-[44px] items-center gap-1.5 rounded-xl border border-dark-600/60 bg-dark-700/60 px-3 py-2 text-sm font-medium text-gray-300 transition-colors duration-200 hover:bg-dark-600/60 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-neon-blue/70"
+                        >
+                          <X className="h-4 w-4" aria-hidden="true" />
+                          Cancel
+                        </button>
+                      </div>
+                    )}
                     <form
                       onSubmit={(e) => {
                         e.preventDefault();
-                        const val = textInput.trim();
-                        if (val && !isProcessing) {
-                          setTextInput("");
-                          handleTranscript(val);
-                          // Reset textarea height
-                          if (textareaRef.current) {
-                            textareaRef.current.style.height = "auto";
-                          }
-                        }
+                        submitComposedText();
                       }}
                     >
                       <div className="relative group">
@@ -1181,26 +1483,11 @@ export default function Home() {
                               // Enter sends, Shift+Enter adds newline
                               if (e.key === "Enter" && !e.shiftKey) {
                                 e.preventDefault();
-                                const val = textInput.trim();
-                                if (val && !isProcessing) {
-                                  setTextInput("");
-                                  handleTranscript(val);
-                                  // Reset height
-                                  if (textareaRef.current) {
-                                    textareaRef.current.style.height = "auto";
-                                  }
-                                }
+                                submitComposedText();
                               }
                               if (e.key === "Enter" && e.ctrlKey) {
                                 e.preventDefault();
-                                const val = textInput.trim();
-                                if (val && !isProcessing) {
-                                  setTextInput("");
-                                  handleTranscript(val);
-                                  if (textareaRef.current) {
-                                    textareaRef.current.style.height = "auto";
-                                  }
-                                }
+                                submitComposedText();
                               }
                             }}
                             placeholder="Type a message..."
@@ -1209,12 +1496,21 @@ export default function Home() {
                             className="flex-1 bg-transparent text-white placeholder-gray-500 focus:outline-none py-2 text-base resize-none max-h-40 scrollbar-thin scrollbar-thumb-neon-blue/20 scrollbar-track-transparent"
                           />
                           <div className="flex items-center space-x-2 ml-2">
-                            {/* Stop speaking button in input bar */}
-                            {isSpeaking && (
+                            {/* Stop button: generation first, then speech */}
+                            {(isStreaming || isSpeaking) && (
                               <button
-                                onClick={handleStopSpeaking}
+                                onClick={
+                                  isStreaming
+                                    ? handleStopGeneration
+                                    : handleStopSpeaking
+                                }
                                 className="p-2.5 bg-red-500/20 hover:bg-red-500/30 border border-red-500/30 rounded-xl text-red-400 hover:text-red-300 transition-all duration-200"
-                                title="Stop speaking"
+                                title={
+                                  isStreaming ? "Stop generating" : "Stop speaking"
+                                }
+                                aria-label={
+                                  isStreaming ? "Stop generating" : "Stop speaking"
+                                }
                               >
                                 <Square className="w-4 h-4 fill-current" />
                               </button>
@@ -1223,17 +1519,13 @@ export default function Home() {
                             <ClientOnly fallback={null}>
                               <SmartVoiceInput
                                 compact
-                                onTranscription={(transcript: string) => {
-                                  setCurrentTranscript(transcript);
-                                  if (transcript.trim()) {
-                                    handleTranscript(transcript);
-                                  }
-                                }}
+                                onTranscription={handleVoiceTranscript}
                                 onError={(error) => setError(error.message)}
                                 isProcessing={isProcessing}
                                 disabled={isSpeaking}
                                 sttProcessAudio={processAudio}
                                 sttStatus={workerStatus.stt}
+                                sttError={sttEngineError}
                               />
                             </ClientOnly>
                             <button
@@ -1260,6 +1552,16 @@ export default function Home() {
                 isOpen={showSettings}
                 onClose={() => setShowSettings(false)}
                 sttModelStatus={sttModelStatus}
+                sttModel={{
+                  status: sttModelStatus.status,
+                  progress: sttModelStatus.progress,
+                  code: sttModelStatus.code,
+                  error: sttModelStatus.error,
+                  retry: retrySttModel,
+                  // Deleting the cached weights leaves a loaded pipeline behind:
+                  // rebuild the worker so the next status reflects the empty cache.
+                  onRemoved: restartWorkers,
+                }}
                 workerStatus={workerStatus}
               />
             </ClientOnly>
