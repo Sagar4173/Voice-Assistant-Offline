@@ -35,6 +35,7 @@
     "utils/streamFailure.ts",
     "utils/sendStreamingMessage.ts",
     "utils/streamTimings.ts",
+    "utils/theme.ts",
     "utils/webSpeechPolicy.ts",
     "utils/webSpeechSTT.ts",
     "utils/workerHelpers.ts"

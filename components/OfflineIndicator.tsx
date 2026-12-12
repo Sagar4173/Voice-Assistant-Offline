@@ -39,32 +39,32 @@ export default function OfflineIndicator({
     return (
       <ClientOnly
         fallback={
-          <div className={`flex items-center space-x-2 ${className}`}>
-            <div className="flex items-center space-x-1 px-2 py-1 rounded-full text-xs font-medium bg-dark-800 text-gray-400 border border-dark-600/50">
-              <div className="w-3 h-3 bg-gray-500 rounded-full"></div>
+          <div className={`flex items-center gap-2 ${className}`}>
+            <div className="flex items-center gap-1 rounded-full border border-line bg-surface-raised px-2 py-1 text-micro font-medium text-ink-muted">
+              <div className="h-2 w-2 rounded-full bg-line-strong" />
               <span>Checking...</span>
             </div>
           </div>
         }
       >
-        <div className={`flex items-center space-x-2 ${className}`}>
+        <div className={`flex items-center gap-2 ${className}`}>
           <div
-            className={`flex items-center space-x-1 px-2 py-1 rounded-full text-xs font-medium border backdrop-blur-sm ${
+            className={`flex items-center gap-1 rounded-full border px-2 py-1 text-micro font-medium ${
               status.isOnline
-                ? "bg-neon-green/10 text-neon-green border-neon-green/30"
-                : "bg-red-500/10 text-red-400 border-red-500/30"
+                ? "border-success/40 bg-success-soft text-success"
+                : "border-danger/40 bg-danger-soft text-danger"
             }`}
           >
             {status.isOnline ? (
-              <Wifi className="w-3 h-3" />
+              <Wifi aria-hidden="true" className="h-3 w-3" />
             ) : (
-              <WifiOff className="w-3 h-3" />
+              <WifiOff aria-hidden="true" className="h-3 w-3" />
             )}
             <span>{status.isOnline ? "Network: online" : "Network: offline"}</span>
           </div>
 
           {hasQueuedOperations && (
-            <div className="bg-amber-500/10 text-amber-300 px-2 py-1 rounded-full text-xs font-medium border border-amber-500/30">
+            <div className="rounded-full border border-warning/40 bg-warning-soft px-2 py-1 text-micro font-medium text-warning">
               {status.queuedRequests} queued
             </div>
           )}

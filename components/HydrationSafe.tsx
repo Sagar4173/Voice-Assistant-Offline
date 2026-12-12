@@ -22,26 +22,23 @@ export default function HydrationSafe({
     return (
       <div suppressHydrationWarning={suppressHydrationWarning}>
         {fallback || (
-          <div className="min-h-screen bg-dark-950">
-            <header className="bg-dark-800 border-b border-dark-600/50">
-              <div className="max-w-7xl mx-auto px-4 py-4 sm:px-6 lg:px-8">
-                <div className="flex items-center justify-center">
-                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-neon-blue"></div>
-                  <span className="ml-3 text-lg text-gray-300">
-                    Loading Voice Assistant...
-                  </span>
-                </div>
+          <div className="min-h-dvh bg-canvas">
+            <header className="border-b border-line bg-canvas">
+              <div className="mx-auto flex h-14 max-w-6xl items-center justify-center px-4 sm:h-16 sm:px-6">
+                <div
+                  aria-hidden="true"
+                  className="h-5 w-5 animate-spin rounded-full border-2 border-line border-t-accent motion-reduce:animate-none"
+                />
+                <span className="ml-3 text-small text-ink-muted">
+                  Loading VoiceAI…
+                </span>
               </div>
             </header>
-            <main className="max-w-7xl mx-auto px-4 py-8 sm:px-6 lg:px-8">
-              <div className="flex items-center justify-center h-96">
-                <div className="text-center">
-                  <div className="animate-pulse space-y-4">
-                    <div className="h-4 bg-dark-700 rounded w-48 mx-auto"></div>
-                    <div className="h-4 bg-dark-700 rounded w-36 mx-auto"></div>
-                    <div className="h-4 bg-dark-700 rounded w-24 mx-auto"></div>
-                  </div>
-                </div>
+            <main className="mx-auto max-w-6xl px-4 py-10 sm:px-6">
+              <div className="mx-auto max-w-xl animate-pulse space-y-4 motion-reduce:animate-none">
+                <div className="h-4 w-48 rounded-xs bg-surface-sunken" />
+                <div className="h-4 w-36 rounded-xs bg-surface-sunken" />
+                <div className="h-4 w-24 rounded-xs bg-surface-sunken" />
               </div>
             </main>
           </div>

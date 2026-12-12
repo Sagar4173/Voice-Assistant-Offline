@@ -1,4 +1,5 @@
 import Document, { Html, Head, Main, NextScript } from "next/document";
+import { THEME_BOOT_SCRIPT } from "@/utils/theme";
 
 class MyDocument extends Document {
   render() {
@@ -22,9 +23,27 @@ class MyDocument extends Document {
             name="msapplication-config"
             content="/icons/browserconfig.xml"
           />
-          <meta name="msapplication-TileColor" content="#00d4ff" />
+          <meta name="msapplication-TileColor" content="#d8a45c" />
           <meta name="msapplication-tap-highlight" content="no" />
-          <meta name="theme-color" content="#0a0a0f" />
+          <meta name="theme-color" content="#0e0f11" />
+          {/* Theme is resolved before first paint so there is no flash. */}
+          <script
+            dangerouslySetInnerHTML={{ __html: THEME_BOOT_SCRIPT }}
+          />
+          <link
+            rel="preload"
+            href="/fonts/inter-latin-400-normal.woff2"
+            as="font"
+            type="font/woff2"
+            crossOrigin="anonymous"
+          />
+          <link
+            rel="preload"
+            href="/fonts/space-grotesk-latin-600-normal.woff2"
+            as="font"
+            type="font/woff2"
+            crossOrigin="anonymous"
+          />
           <link
             rel="apple-touch-icon"
             sizes="192x192"
@@ -47,21 +66,9 @@ class MyDocument extends Document {
           <link
             rel="mask-icon"
             href="/icons/icon-192x192.svg"
-            color="#00d4ff"
+            color="#d8a45c"
           />
           <link rel="shortcut icon" href="/favicon.svg" />
-
-          {/* Google Fonts */}
-          <link rel="preconnect" href="https://fonts.googleapis.com" />
-          <link
-            rel="preconnect"
-            href="https://fonts.gstatic.com"
-            crossOrigin="anonymous"
-          />
-          <link
-            href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Orbitron:wght@400;500;600;700;800;900&family=Space+Grotesk:wght@300;400;500;600;700&display=swap"
-            rel="stylesheet"
-          />
         </Head>
         <body>
           <Main />

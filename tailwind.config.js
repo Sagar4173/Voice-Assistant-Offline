@@ -52,6 +52,85 @@ module.exports = {
           text: "#ffffff",
           muted: "#888888",
         },
+        // Design tokens (styles/tokens.css). These are the values new UI uses.
+        canvas: "var(--color-canvas)",
+        surface: {
+          DEFAULT: "var(--color-surface)",
+          raised: "var(--color-surface-raised)",
+          sunken: "var(--color-surface-sunken)",
+          overlay: "var(--color-surface-overlay)",
+        },
+        ink: {
+          DEFAULT: "var(--color-ink)",
+          muted: "var(--color-ink-muted)",
+          subtle: "var(--color-ink-subtle)",
+        },
+        line: {
+          DEFAULT: "var(--color-line)",
+          strong: "var(--color-line-strong)",
+        },
+        accent: {
+          DEFAULT: "var(--color-accent)",
+          strong: "var(--color-accent-strong)",
+          solid: "var(--color-accent-solid, var(--color-accent))",
+          "solid-hover": "var(--color-accent-solid-hover, var(--color-accent))",
+          fg: "var(--color-accent-fg)",
+          soft: "var(--color-accent-soft)",
+        },
+        danger: {
+          DEFAULT: "var(--color-danger)",
+          solid: "var(--color-danger-solid)",
+          fg: "var(--color-danger-fg)",
+          soft: "var(--color-danger-soft)",
+        },
+        success: {
+          DEFAULT: "var(--color-success)",
+          soft: "var(--color-success-soft)",
+        },
+        warning: {
+          DEFAULT: "var(--color-warning)",
+          soft: "var(--color-warning-soft)",
+        },
+        focus: "var(--color-focus)",
+      },
+      fontFamily: {
+        sans: ["var(--font-sans)"],
+        display: ["var(--font-display)"],
+        mono: ["var(--font-mono)"],
+      },
+      fontSize: {
+        display: [
+          "var(--text-display)",
+          { lineHeight: "1.06", letterSpacing: "-0.022em" },
+        ],
+        h1: ["var(--text-h1)", { lineHeight: "1.12", letterSpacing: "-0.018em" }],
+        h2: ["var(--text-h2)", { lineHeight: "1.22", letterSpacing: "-0.012em" }],
+        h3: ["var(--text-h3)", { lineHeight: "1.35", letterSpacing: "-0.006em" }],
+        "body-lg": ["var(--text-body-lg)", { lineHeight: "1.58" }],
+        body: ["var(--text-body)", { lineHeight: "1.6" }],
+        small: ["var(--text-small)", { lineHeight: "1.5" }],
+        micro: ["var(--text-micro)", { lineHeight: "1.4", letterSpacing: "0.04em" }],
+      },
+      borderRadius: {
+        control: "var(--radius-sm)",
+        card: "var(--radius-md)",
+        sheet: "var(--radius-lg)",
+        chip: "var(--radius-full)",
+      },
+      boxShadow: {
+        e1: "var(--shadow-1)",
+        e2: "var(--shadow-2)",
+        focus: "var(--shadow-focus)",
+      },
+      transitionDuration: {
+        fast: "var(--dur-fast)",
+        base: "var(--dur-base)",
+        slow: "var(--dur-slow)",
+      },
+      transitionTimingFunction: {
+        token: "var(--ease-standard)",
+        "token-out": "var(--ease-out)",
+        "token-in": "var(--ease-in)",
       },
       animation: {
         "pulse-slow": "pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite",
@@ -167,7 +246,7 @@ module.exports = {
         grid: "20px 20px",
       },
       fontFamily: {
-        cyber: ["Orbitron", "monospace"],
+        cyber: ["var(--font-display)"],
       },
       dropShadow: {
         neon: "0 0 10px rgba(0, 212, 255, 0.7)",

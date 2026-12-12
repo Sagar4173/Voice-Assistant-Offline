@@ -1,6 +1,8 @@
 // Advanced Accessibility Enhancement Component
 import React, { useEffect, useRef, useState } from "react";
 import { useUserPreferences } from "@/hooks/useUserPreferences";
+import { Sheet } from "@/components/ui/Sheet";
+import { Button } from "@/components/ui/Button";
 
 interface AccessibilityEnhancementProps {
   children: React.ReactNode;
@@ -147,7 +149,7 @@ export default function AccessibilityEnhancement({
       {/* Skip to main content link */}
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 z-50 bg-blue-500 text-white px-4 py-2 rounded"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-control focus:bg-accent-solid focus:px-4 focus:py-2 focus:text-small focus:font-medium focus:text-accent-fg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus"
       >
         Skip to main content
       </a>
@@ -173,47 +175,43 @@ export default function AccessibilityEnhancement({
       </div>
 
       {/* Keyboard shortcuts help dialog */}
-      {showHelpDialog && (
-        <div className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-          <div
-            className="bg-dark-800/95 backdrop-blur-xl border border-dark-600/50 rounded-2xl max-w-md w-full p-6 shadow-2xl"
-            role="dialog"
-            aria-label="Keyboard shortcuts"
+      <Sheet
+        open={showHelpDialog}
+        onClose={() => setShowHelpDialog(false)}
+        title="Keyboard shortcuts"
+        description="Shortcuts work anywhere in the app."
+        size="md"
+        footer={
+          <Button
+            variant="secondary"
+            className="w-full"
+            onClick={() => setShowHelpDialog(false)}
           >
-            <h2 className="text-lg font-semibold text-white mb-4">
-              Keyboard Shortcuts
-            </h2>
-            <div className="space-y-3">
-              {[
-                { keys: "Ctrl + R", action: "Start / Stop recording" },
-                { keys: "Ctrl + S", action: "Stop voice output" },
-                { keys: "Ctrl + H", action: "Toggle this help dialog" },
-                { keys: "Escape", action: "Cancel current operation" },
-                { keys: "Tab", action: "Navigate between controls" },
-                { keys: "Enter / Space", action: "Activate button" },
-              ].map((shortcut) => (
-                <div
-                  key={shortcut.keys}
-                  className="flex items-center justify-between py-1"
-                >
-                  <kbd className="px-2 py-1 bg-dark-700 border border-dark-600 rounded text-xs text-neon-blue font-mono">
-                    {shortcut.keys}
-                  </kbd>
-                  <span className="text-sm text-gray-300">
-                    {shortcut.action}
-                  </span>
-                </div>
-              ))}
-            </div>
-            <button
-              onClick={() => setShowHelpDialog(false)}
-              className="mt-6 w-full px-4 py-2 bg-neon-blue text-dark-900 font-semibold rounded-lg hover:bg-neon-blue/90 transition-colors"
+            Close
+          </Button>
+        }
+      >
+        <ul className="divide-y divide-line">
+          {[
+            { keys: "Ctrl + R", action: "Start / Stop recording" },
+            { keys: "Ctrl + S", action: "Stop voice output" },
+            { keys: "Ctrl + H", action: "Toggle this help dialog" },
+            { keys: "Escape", action: "Cancel current operation" },
+            { keys: "Tab", action: "Navigate between controls" },
+            { keys: "Enter / Space", action: "Activate button" },
+          ].map((shortcut) => (
+            <li
+              key={shortcut.keys}
+              className="flex items-center justify-between gap-4 py-2.5"
             >
-              Close
-            </button>
-          </div>
-        </div>
-      )}
+              <kbd className="rounded-xs border border-line bg-surface-sunken px-2 py-1 font-mono text-micro text-ink-muted">
+                {shortcut.keys}
+              </kbd>
+              <span className="text-small text-ink">{shortcut.action}</span>
+            </li>
+          ))}
+        </ul>
+      </Sheet>
     </>
   );
 }
